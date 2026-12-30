@@ -1,7 +1,7 @@
 // sw.js
 // Service Worker offline-first para Proyecto de Contabilidad
 
-const CACHE_NAME = "proyecto-contabilidad-v4";
+const CACHE_NAME = "proyecto-contabilidad-v5";
 const ASSETS = [
   "./",
   "./index.html",
@@ -25,7 +25,15 @@ const ASSETS = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
+    caches.open(CACHE_NAME).then(async (cache) => {
+      for (const asset of ASSETS) {
+        try {
+          await cache.add(asset);
+        } catch (err) {
+          console.warn("No se pudo precachear:", asset, err);
+        }
+      }
+    })
   );
   self.skipWaiting();
 });
@@ -47,7 +55,6 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
 
   const url = new URL(event.request.url);
-  // No interceptar llamadas externas (OAuth / APIs de Google)
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
