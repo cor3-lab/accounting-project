@@ -132,4 +132,4 @@ jobs:
           path: ./dist
 
       - name: Pages deploy step
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
