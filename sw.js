@@ -16,6 +16,7 @@ const ASSETS = [
   "./js/ui/entryView.js",
   "./js/ui/journalView.js",
   "./js/ui/app.js"
+  "./js/sync/googleSync.js"
 ];
 
 self.addEventListener("install", (event) => {
