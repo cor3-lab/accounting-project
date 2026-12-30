@@ -1,15 +1,30 @@
 // js/domain/workspaces.js
-// Gestión de perfiles adicionales y siembra inicial en el almacén accounts
+// Gestión de perfiles adicionales, siembra y activación inicial en el catálogo universal
 
 import { addWorkspace, getWorkspaces } from "../config.js";
 import { putRecord } from "../db/indexeddb.js";
 import { buildUniversalSeedAccounts } from "../db/seed.js";
+import {
+  seedUniversalCatalog,
+  getCatalogForWorkspace,
+  setAccountActivation
+} from "./universalChart.js";
 
-export async function createProfileWithSeed(label, { cloneFrom = "personal" } = {}) {
+const DEFAULT_PROFILE_CODES = {
+  personal: ["1.1.01", "1.1.02", "1.1.03", "2.1.01", "3.1.01", "4.1.01", "4.1.02", "5.1.01", "5.1.02", "5.1.03", "5.1.04"],
+  negocio: ["1.1.01", "1.1.02", "1.1.03", "1.1.04", "2.1.01", "2.1.02", "3.1.01", "3.1.02", "4.1.01", "5.1.01", "5.1.02", "5.1.03"]
+};
+
+export async function createProfileWithSeed(label, { cloneFrom = "personal", activateCodes = null } = {}) {
   const profile = addWorkspace(label);
   const now = new Date().toISOString();
 
-  const baseAccounts = buildUniversalSeedAccounts(cloneFrom);
+  // 1. Asegura que el catálogo universal exista
+  const universalSeed = buildUniversalSeedAccounts();
+  await seedUniversalCatalog(universalSeed);
+
+  // 2. Respaldo compatible en accounts (si tu proyecto aún lo consulta)
+  const baseAccounts = typeof buildUniversalSeedAccounts === "function" ? universalSeed : [];
   for (const acc of baseAccounts) {
     const newAccount = {
       ...acc,
@@ -20,6 +35,19 @@ export async function createProfileWithSeed(label, { cloneFrom = "personal" } = 
       sync_status: "pending"
     };
     await putRecord("accounts", newAccount);
+  }
+
+  // 3. Activación por defecto en account_activations
+  const catalog = await getCatalogForWorkspace(profile.id);
+  const desiredCodes =
+    Array.isArray(activateCodes) && activateCodes.length > 0
+      ? activateCodes
+      : DEFAULT_PROFILE_CODES[cloneFrom] || catalog.slice(0, 6).map((r) => r.codigo);
+
+  for (const code of desiredCodes) {
+    if (catalog.some((r) => r.codigo === code)) {
+      await setAccountActivation(profile.id, code, true);
+    }
   }
 
   return profile;
