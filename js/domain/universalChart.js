@@ -216,8 +216,7 @@ export async function resolveAccountAtDate(codigo, fechaISO) {
   }
   return chosen.snapshot;
 }
-// js/domain/universalChart.js
-import { getDeviceId } from "../config.js";
+// js/domain/universalChart.js;
 import {
   getRecord,
   putRecord,
