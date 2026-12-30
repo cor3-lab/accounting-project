@@ -2,7 +2,7 @@ name: Deploy PWA to GitHub Pages
 
 on:
   push:
-    branches: ["main"]
+    branches: ["principal"] # Cambia a ["main"] si esa es tu rama por defecto
   workflow_dispatch:
 
 permissions:
@@ -24,12 +24,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Verify structure and SW assets
+      - name: Verify structure, syntax and SW assets
         shell: bash
         run: |
           set -euo pipefail
 
-          # 1. Confirmar carpeta css en minúsculas y archivo base
+          # 1. Archivos base y carpeta css en minúsculas
           test -f "css/styles.css"
           test -f "index.html"
           test -f "manifest.json"
@@ -41,7 +41,18 @@ jobs:
             exit 1
           fi
 
-          # 3. Comprobar que cada ruta ./x en ASSETS de sw.js exista
+          # 3. Validar JSON de manifest.json
+          node -e '
+            const fs = require("fs");
+            JSON.parse(fs.readFileSync("manifest.json", "utf8"));
+            console.log("manifest.json válido");
+          '
+
+          # 4. Verificar sintaxis JS en todos los módulos
+          find js -type f -name "*.js" -print0 | xargs -0 -n1 node --check
+          node --check sw.js
+
+          # 5. Comprobar que cada ruta ./x en ASSETS de sw.js exista
           node -e '
             const fs = require("fs");
             const sw = fs.readFileSync("sw.js", "utf8");
@@ -61,17 +72,23 @@ jobs:
             console.log("ASSETS verificados:", paths.length);
           '
 
-      - name: Prepare dist with versioned CACHE_NAME
+      - name: Prepare dist with versioned CACHE_NAME and manifest
         shell: bash
+        env:
+          SHORT_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           rm -rf dist && mkdir -p dist
           cp -R index.html manifest.json sw.js css js dist/
           [ -f README.md ] && cp README.md dist/ || true
+          [ -d docs ] && cp -R docs dist/ || true
 
-          SHORT_SHA="${GITHUB_SHA::7}"
+          SHORT_SHA="${SHORT_SHA:0:7}"
           node -e '
             const fs = require("fs");
+            const path = require("path");
+
+            // 1. Inyectar SHA en CACHE_NAME de dist/sw.js
             const swPath = "dist/sw.js";
             let content = fs.readFileSync(swPath, "utf8");
             const next = content.replace(
@@ -83,20 +100,36 @@ jobs:
               process.exit(1);
             }
             fs.writeFileSync(swPath, next, "utf8");
-          ' SHORT_SHA="$SHORT_SHA"
 
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: ./dist
+            // 2. Generar assets-manifest.json automáticamente
+            function walk(dir, base = "") {
+              const out = [];
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const rel = path.posix.join(base, entry.name);
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) out.push(...walk(full, rel));
+                else out.push(`./${rel}`);
+              }
+              return out;
+            }
+            const files = walk("dist").filter(f => f !== "./assets-manifest.json");
+            fs.writeFileSync(
+              "dist/assets-manifest.json",
+              JSON.stringify({ version: process.env.SHORT_SHA, files }, null, 2)
+            );
+          '
 
-      - name: Deploy to GitHub Pages
+      - name: Configure Pages
         id: deployment
         uses: actions/configure-pages@v5
         with:
           static_site_manager: false
-        continue-on-error: true
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          name: github-pages
+          path: ./dist
 
       - name: Pages deploy step
         uses: actions/deploy-pages@v4
- 
