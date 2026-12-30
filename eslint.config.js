@@ -1,9 +1,12 @@
+// eslint.config.js
+// Configuración ESLint (Flat Config) para PWA modular offline-first
+
 export default [
   {
-    ignores: ["node_modules/**", "dist/**", "build/**", "sw.js"],
+    ignores: ["node_modules/**", "dist/**", "build/**", "coverage/**"],
   },
   {
-    files: ["**/*.js"],
+    files: ["js/**/*.js"],
     languageOptions: {
       ecmaVersion: "latest",
       sourceType: "module",
@@ -34,8 +37,6 @@ export default [
         Event: "readonly",
         Chart: "readonly",
         ChartDataLabels: "readonly",
-        serviceWorker: "readonly",
-        caches: "readonly",
         indexedDB: "readonly",
         performance: "readonly",
         Intl: "readonly",
@@ -51,20 +52,42 @@ export default [
         JSON: "readonly",
         Object: "readonly",
         Array: "readonly",
+        Set: "readonly",
+        Map: "readonly",
         Promise: "readonly",
         Error: "readonly",
         Uint8Array: "readonly",
-        module: "readonly",
-        require: "readonly",
-        process: "readonly",
-        __dirname: "readonly",
         globalThis: "readonly",
       },
     },
     rules: {
       "no-redeclare": "error",
-      "no-unused-vars": "warn",
-      "no-undef": "off",
+      "no-dupe-keys": "error",
+      "no-undef": "error",
+      "eqeqeq": ["error", "always"],
+      "no-unused-vars": ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
+    },
+  },
+  {
+    files: ["sw.js"],
+    languageOptions: {
+      ecmaVersion: "latest",
+      sourceType: "script",
+      globals: {
+        self: "readonly",
+        caches: "readonly",
+        fetch: "readonly",
+        URL: "readonly",
+        Response: "readonly",
+        Request: "readonly",
+        console: "readonly",
+        Promise: "readonly",
+      },
+    },
+    rules: {
+      "no-redeclare": "error",
+      "no-undef": "error",
+      "no-unused-vars": ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
     },
   },
 ];
