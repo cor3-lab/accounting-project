@@ -1,11 +1,38 @@
-- name: Setup Node.js
-  uses: actions/setup-node@v4
-  with:
-    node-version: "22"
-    cache: "npm"
+name: Lint
 
-- name: Install dependencies
-  run: npm ci
+on:
+  push:
+    branches: ["principal"] # Cambia a ["main"] si esa es tu rama por defecto
+  pull_request:
+    branches: ["principal"]
+  workflow_dispatch:
 
-- name: Run ESLint
-  run: npm run lint
+jobs:
+  eslint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: package-lock.json
+
+      - name: Install ESLint
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-save eslint@^9.0.0
+          fi
+
+      - name: Run ESLint
+        run: |
+          if [ -f package.json ] && node -e "const p=require('./package.json'); process.exit(p.scripts?.lint?0:1)"; then
+            npm run lint
+          else
+            npx eslint .
+          fi
