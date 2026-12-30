@@ -1,19 +1,18 @@
 // js/ui/entryView.js
-// Formulario de Nuevo Asiento (Partida Doble) conectado a IndexedDB y al Plan de Cuentas
+// Formulario de Nuevo Asiento (Partida Doble) conectado al catálogo universal activado
 
-import { getByIndex } from "../db/indexeddb.js";
-import { sortAndFilterAccounts } from "../domain/accounts.js";
+import { getCatalogForWorkspace } from "../domain/universalChart.js";
 import { formatCents, recordJournalEntry, toCents } from "../domain/accounting.js";
 
 export function renderEntryView({ container, workspace, onEntrySaved }) {
-  let accounts = [];
+  let activeAccounts = [];
 
   container.innerHTML = `
     <section class="entry-view">
       <header class="entry-header">
         <div>
           <h2>Nuevo asiento (${workspace})</h2>
-          <p class="muted">Registra movimientos con partida doble estricta. Se guarda sin conexión en IndexedDB.</p>
+          <p class="muted">Solo muestra cuentas activadas para este perfil. Se guarda sin conexión en IndexedDB.</p>
         </div>
       </header>
 
@@ -69,27 +68,26 @@ export function renderEntryView({ container, workspace, onEntrySaved }) {
 
   elFecha.value = new Date().toISOString().slice(0, 10);
 
-  function buildAccountOptions(selectedId = "") {
-    const activeAccounts = sortAndFilterAccounts(accounts, { onlyActive: true }).filter(
-      (acc) => acc.permite_movimientos !== false
-    );
+  function buildAccountOptions(selectedCode = "") {
+    const usable = activeAccounts.filter((acc) => acc.permite_movimientos !== false);
 
-    if (!activeAccounts.length) {
-      return `<option value="">Sin cuentas activas</option>`;
+    if (!usable.length) {
+      return `<option value="">Sin cuentas activas en este perfil</option>`;
     }
 
-    return activeAccounts
-      .map(
-        (acc) =>
-          `<option value="${acc.id}" ${acc.id === selectedId ? "selected" : ""}>${acc.codigo} · ${acc.nombre}</option>`
-      )
+    return usable
+      .map((acc) => {
+        const label = acc.alias ? `${acc.alias} (${acc.nombre})` : acc.nombre;
+        const selected = acc.codigo === selectedCode ? "selected" : "";
+        return `<option value="${acc.codigo}" ${selected}>${acc.codigo} · ${label} [v${acc.version}]</option>`;
+      })
       .join("");
   }
 
-  function addLine({ accountId = "", debe = "", haber = "" } = {}) {
+  function addLine({ codigo = "", debe = "", haber = "" } = {}) {
     const tr = document.createElement("tr");
     tr.innerHTML = `
-      <td><select class="line-account">${buildAccountOptions(accountId)}</select></td>
+      <td><select class="line-account">${buildAccountOptions(codigo)}</select></td>
       <td><input class="line-debe" type="number" step="0.01" min="0" placeholder="0.00" value="${debe}" /></td>
       <td><input class="line-haber" type="number" step="0.01" min="0" placeholder="0.00" value="${haber}" /></td>
       <td><button type="button" class="btn-remove-line" title="Quitar línea">×</button></td>
@@ -127,8 +125,7 @@ export function renderEntryView({ container, workspace, onEntrySaved }) {
   }
 
   async function loadAccounts() {
-    const raw = await getByIndex("accounts", "workspace", workspace);
-    accounts = raw;
+    activeAccounts = await getCatalogForWorkspace(workspace, { onlyActive: true });
 
     const currentRows = [...elLines.querySelectorAll("tr")];
     if (!currentRows.length) {
@@ -172,17 +169,18 @@ export function renderEntryView({ container, workspace, onEntrySaved }) {
     e.preventDefault();
     elError.textContent = "";
 
-    const byId = new Map(accounts.map((a) => [a.id, a]));
+    const byCode = new Map(activeAccounts.map((a) => [a.codigo, a]));
     const lines = [...elLines.querySelectorAll("tr")]
       .map((tr) => {
-        const accountId = tr.querySelector(".line-account").value;
-        const acc = byId.get(accountId);
+        const codigo = tr.querySelector(".line-account").value;
+        const acc = byCode.get(codigo);
         const debeCents = toCents(tr.querySelector(".line-debe").value || 0);
         const haberCents = toCents(tr.querySelector(".line-haber").value || 0);
         return {
-          account_id: accountId,
-          codigo: acc?.codigo || "",
-          nombre: acc?.nombre || "",
+          account_id: acc ? `${workspace}_${acc.codigo}` : "",
+          codigo,
+          nombre: acc?.alias || acc?.nombre || "",
+          catalog_version: acc?.version ?? 1,
           debe_cents: Number.isInteger(debeCents) ? debeCents : 0,
           haber_cents: Number.isInteger(haberCents) ? haberCents : 0
         };
