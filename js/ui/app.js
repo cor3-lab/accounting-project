@@ -1,5 +1,5 @@
 // js/ui/app.js
-// Arranque del catálogo por perfil y cableado de sincronización offline-first
+// Arranque del catálogo por perfil, UI base y cableado de sincronización offline-first
 
 import { buildUniversalSeedAccounts } from "../db/seed.js";
 import {
@@ -15,6 +15,7 @@ const DEFAULT_ACTIVATIONS = {
 };
 
 let onlineSyncTimer = null;
+let activeView = "catalog";
 
 export async function bootstrapWorkspaceCatalog(workspace) {
   const wsKey = String(workspace || "personal").toLowerCase();
@@ -52,7 +53,7 @@ export async function refreshPendingBadge() {
 
 export async function runSync({
   target = "drive",
-  activeView = null,
+  currentView = activeView,
   renderJournal = null
 } = {}) {
   const btn = document.querySelector("#btnSyncNow");
@@ -71,7 +72,7 @@ export async function runSync({
       if (statusEl) {
         statusEl.textContent = `Sincronizado (${res.synced}) · ${new Date(res.synced_at).toLocaleTimeString()}`;
       }
-      if (activeView === "journal" && typeof renderJournal === "function") {
+      if (currentView === "journal" && typeof renderJournal === "function") {
         await renderJournal();
       }
     }
@@ -88,21 +89,71 @@ export async function runSync({
 }
 
 export function bindSyncListeners({
-  getActiveView,
-  renderJournal,
+  getActiveView = () => activeView,
+  renderJournal = null,
   target = "drive"
 } = {}) {
   const btn = document.querySelector("#btnSyncNow");
-  if (btn) {
+  if (btn && !btn.dataset.bound) {
+    btn.dataset.bound = "1";
     btn.addEventListener("click", () => {
-      runSync({ target, activeView: getActiveView?.(), renderJournal });
+      runSync({ target, currentView: getActiveView(), renderJournal });
     });
   }
 
-  window.addEventListener("online", () => {
-    clearTimeout(onlineSyncTimer);
-    onlineSyncTimer = setTimeout(() => {
-      runSync({ target, activeView: getActiveView?.(), renderJournal });
-    }, 800);
+  if (!window.__syncOnlineBound) {
+    window.__syncOnlineBound = true;
+    window.addEventListener("online", () => {
+      clearTimeout(onlineSyncTimer);
+      onlineSyncTimer = setTimeout(() => {
+        runSync({ target, currentView: getActiveView(), renderJournal });
+      }, 800);
+    });
+  }
+}
+
+export async function initApp(root) {
+  if (!root) {
+    throw new Error("No se encontró el contenedor #app.");
+  }
+
+  root.innerHTML = `
+    <header class="topbar">
+      <div class="topbar-brand">
+        <strong>Proyecto de Contabilidad</strong>
+        <span id="syncStatus" class="sync-status">Listo (offline-first)</span>
+      </div>
+      <div class="topbar-actions">
+        <span class="badge">Pendientes: <strong id="pendingCount" data-pending="0">0</strong></span>
+        <button id="btnSyncNow" type="button">Sincronizar</button>
+      </div>
+    </header>
+    <main id="viewContainer" class="view-container">
+      <p>Cargando catálogo...</p>
+    </main>
+  `;
+
+  const workspace = localStorage.getItem("active_workspace") || "personal";
+  const accounts = await bootstrapWorkspaceCatalog(workspace);
+
+  const viewContainer = root.querySelector("#viewContainer");
+  if (viewContainer) {
+    const items = accounts
+      .map((acc) => `<li><strong>${acc.codigo}</strong> — ${acc.nombre}</li>`)
+      .join("");
+    viewContainer.innerHTML = `
+      <section>
+        <h2>Perfil activo: ${workspace}</h2>
+        <p>Cuentas activas: ${accounts.length}</p>
+        <ul>${items}</ul>
+      </section>
+    `;
+  }
+
+  bindSyncListeners({
+    getActiveView: () => activeView,
+    target: "drive"
   });
+
+  await refreshPendingBadge();
 }
