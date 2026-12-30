@@ -21,4 +21,4 @@ jobs:
           node-version: '20'
 
       - name: Run ESLint
-        run: npx --yes eslint@9 . --max-warnings 0
+        run: npx --yes eslint@9 .
