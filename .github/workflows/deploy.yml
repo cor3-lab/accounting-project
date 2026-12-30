@@ -1,0 +1,102 @@
+name: Deploy PWA to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify structure and SW assets
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # 1. Confirmar carpeta css en minúsculas y archivo base
+          test -f "css/styles.css"
+          test -f "index.html"
+          test -f "manifest.json"
+          test -f "sw.js"
+
+          # 2. Evitar carpeta js anidada por error
+          if [ -d "js/js" ]; then
+            echo "Error: se detectó carpeta duplicada js/js"
+            exit 1
+          fi
+
+          # 3. Comprobar que cada ruta ./x en ASSETS de sw.js exista
+          node -e '
+            const fs = require("fs");
+            const sw = fs.readFileSync("sw.js", "utf8");
+            const match = sw.match(/ASSETS\s*=\s*\[([\s\S]*?)\]/);
+            if (!match) {
+              console.error("No se encontró el arreglo ASSETS en sw.js");
+              process.exit(1);
+            }
+            const paths = [...match[1].matchAll(/["'\'']\.\/([^"'\'']+)["'\'']/g)].map(m => m[1]);
+            for (const p of paths) {
+              if (p === "") continue;
+              if (!fs.existsSync(p)) {
+                console.error("Falta asset referenciado en sw.js:", p);
+                process.exit(1);
+              }
+            }
+            console.log("ASSETS verificados:", paths.length);
+          '
+
+      - name: Prepare dist with versioned CACHE_NAME
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf dist && mkdir -p dist
+          cp -R index.html manifest.json sw.js css js dist/
+          [ -f README.md ] && cp README.md dist/ || true
+
+          SHORT_SHA="${GITHUB_SHA::7}"
+          node -e '
+            const fs = require("fs");
+            const swPath = "dist/sw.js";
+            let content = fs.readFileSync(swPath, "utf8");
+            const next = content.replace(
+              /(const\s+CACHE_NAME\s*=\s*["'\''])([^"'\'']+)(["'\''])/,
+              `$1proyecto-contabilidad-${process.env.SHORT_SHA}$3`
+            );
+            if (next === content) {
+              console.error("No se pudo actualizar CACHE_NAME en dist/sw.js");
+              process.exit(1);
+            }
+            fs.writeFileSync(swPath, next, "utf8");
+          ' SHORT_SHA="$SHORT_SHA"
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/configure-pages@v5
+        with:
+          static_site_manager: false
+        continue-on-error: true
+
+      - name: Pages deploy step
+        uses: actions/deploy-pages@v4
+ 
