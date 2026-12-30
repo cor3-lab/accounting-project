@@ -218,7 +218,6 @@ export async function resolveAccountAtDate(codigo, fechaISO) {
 }
 // js/domain/universalChart.js;
 import {
-  getRecord,
   putRecord,
   getAllRecords,
   getAllByIndex
