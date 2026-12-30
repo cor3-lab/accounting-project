@@ -1,15 +1,12 @@
 // js/sync/googleSync.js
-// Cola de sincronización offline-first (pending -> synced) y adaptador de respaldo
+// Cola offline-first (pending -> synced) con transporte inyectable y bloqueo de concurrencia
 
 import { WORKSPACES, getDeviceId } from "../config.js";
 import { getAllRecords, putRecord } from "../db/indexeddb.js";
 
-/**
- * Adaptador de transporte (reemplazar o inyectar con OAuth + Drive/Sheets).
- * Recibe un paquete con cuentas y asientos pendientes y debe devolver { ok: true }.
- */
+let isSyncing = false;
+
 async function defaultTransport(payload) {
-  // Placeholder local hasta conectar Google OAuth + drive.file o spreadsheets
   if (!navigator.onLine) {
     throw new Error("Sin conexión a internet para sincronizar.");
   }
@@ -39,47 +36,58 @@ export async function collectPendingChanges() {
 }
 
 export async function syncPendingToGoogle({ transport = defaultTransport, target = "drive" } = {}) {
-  const batch = await collectPendingChanges();
-  const totalPending = batch.counts.accounts + batch.counts.entries;
-
-  if (totalPending === 0) {
-    return { synced: 0, target, skipped: true };
+  if (isSyncing) {
+    return { synced: 0, target, skipped: true, reason: "sync_in_progress" };
   }
 
-  const result = await transport({ ...batch, target });
-  if (!result || result.ok !== true) {
-    throw new Error("La sincronización remota no confirmó el lote.");
-  }
+  isSyncing = true;
+  try {
+    const batch = await collectPendingChanges();
+    const totalPending = batch.counts.accounts + batch.counts.entries;
 
-  const nowIso = new Date().toISOString();
+    if (totalPending === 0) {
+      return { synced: 0, target, skipped: true, reason: "nothing_pending" };
+    }
 
-  for (const account of batch.accounts) {
-    await putRecord("accounts", {
-      ...account,
-      sync_status: "synced",
-      synced_at: nowIso
+    const result = await transport({ ...batch, target });
+    if (!result || result.ok !== true) {
+      throw new Error("La sincronización remota no confirmó el lote.");
+    }
+
+    const nowIso = new Date().toISOString();
+
+    for (const account of batch.accounts) {
+      await putRecord("accounts", {
+        ...account,
+        sync_status: "synced",
+        synced_at: nowIso
+      });
+    }
+
+    for (const entry of batch.entries) {
+      await putRecord("entries", {
+        ...entry,
+        sync_status: "synced",
+        synced_at: nowIso
+      });
+    }
+
+    await putRecord("meta", {
+      key: "last_sync_at",
+      value: nowIso,
+      target,
+      snapshot_id: result.snapshot_id || null,
+      synced_accounts: batch.counts.accounts,
+      synced_entries: batch.counts.entries
     });
+
+    return {
+      synced: totalPending,
+      target,
+      synced_at: nowIso,
+      snapshot_id: result.snapshot_id || null
+    };
+  } finally {
+    isSyncing = false;
   }
-
-  for (const entry of batch.entries) {
-    await putRecord("entries", {
-      ...entry,
-      sync_status: "synced",
-      synced_at: nowIso
-    });
-  }
-
-  await putRecord("meta", {
-    key: "last_sync_at",
-    value: nowIso,
-    target,
-    synced_accounts: batch.counts.accounts,
-    synced_entries: batch.counts.entries
-  });
-
-  return {
-    synced: totalPending,
-    target,
-    synced_at: nowIso
-  };
 }
