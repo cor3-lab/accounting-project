@@ -1,2 +1,4 @@
 # accounting-project
-prueba de app para contabilidad personal
+Prueba de app para contabilidad personal y contabilidad de pyme
+
+web (https://cor3-lab.github.io/accounting-project/)
