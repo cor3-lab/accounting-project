@@ -1,6 +1,6 @@
 // js/config.js
 export const DB_NAME = "CuentaMVP_DB";
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 
 export const WORKSPACES = ["personal", "negocio"];
 
