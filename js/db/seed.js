@@ -1,197 +1,28 @@
 // js/db/seed.js
-// Catálogo semilla base para "Proyecto de Contabilidad" (Personal y Negocio)
-
 export const SEED_ACCOUNTS = [
-  // ================= NEGOCIO =================
-  {
-    id: "negocio_1.1.01",
-    workspace: "negocio",
-    codigo: "1.1.01",
-    parent_id: null,
-    nombre: "Caja",
-    tipo: "ACTIVO",
-    naturaleza: "DEUDORA",
-    permite_movimientos: true,
-    explicacion: "Efectivo disponible en mano (billetes y monedas) para cobros y pagos menores.",
-    activa: true
-  },
-  {
-    id: "negocio_1.1.02",
-    workspace: "negocio",
-    codigo: "1.1.02",
-    parent_id: null,
-    nombre: "Bancos",
-    tipo: "ACTIVO",
-    naturaleza: "DEUDORA",
-    permite_movimientos: true,
-    explicacion: "Saldos en cuentas corrientes o de ahorro; base para conciliaciones.",
-    activa: true
-  },
-  {
-    id: "negocio_1.1.03",
-    workspace: "negocio",
-    codigo: "1.1.03",
-    parent_id: null,
-    nombre: "Cuentas por cobrar",
-    tipo: "ACTIVO",
-    naturaleza: "DEUDORA",
-    permite_movimientos: true,
-    explicacion: "Ventas o préstamos pendientes de cobro a clientes o terceros.",
-    activa: true
-  },
-  {
-    id: "negocio_1.2.01",
-    workspace: "negocio",
-    codigo: "1.2.01",
-    parent_id: null,
-    nombre: "Inventario / Mercancías",
-    tipo: "ACTIVO",
-    naturaleza: "DEUDORA",
-    permite_movimientos: true,
-    explicacion: "Bienes destinados a la reventa o insumos productivos (si aplica en negocio).",
-    activa: true
-  },
-  {
-    id: "negocio_2.1.01",
-    workspace: "negocio",
-    codigo: "2.1.01",
-    parent_id: null,
-    nombre: "Cuentas por pagar",
-    tipo: "PASIVO",
-    naturaleza: "ACREEDORA",
-    permite_movimientos: true,
-    explicacion: "Obligaciones a corto plazo con proveedores o acreedores.",
-    activa: true
-  },
-  {
-    id: "negocio_2.1.02",
-    workspace: "negocio",
-    codigo: "2.1.02",
-    parent_id: null,
-    nombre: "Impuestos por pagar",
-    tipo: "PASIVO",
-    naturaleza: "ACREEDORA",
-    permite_movimientos: true,
-    explicacion: "Retenciones o tributos pendientes de liquidación.",
-    activa: true
-  },
-  {
-    id: "negocio_3.1.01",
-    workspace: "negocio",
-    codigo: "3.1.01",
-    parent_id: null,
-    nombre: "Capital / Patrimonio",
-    tipo: "PATRIMONIO",
-    naturaleza: "ACREEDORA",
-    permite_movimientos: true,
-    explicacion: "Aportes iniciales del propietario y capital acumulado.",
-    activa: true
-  },
-  {
-    id: "negocio_4.1.01",
-    workspace: "negocio",
-    codigo: "4.1.01",
-    parent_id: null,
-    nombre: "Ingresos por ventas / servicios",
-    tipo: "INGRESO",
-    naturaleza: "ACREEDORA",
-    permite_movimientos: true,
-    explicacion: "Facturación o entradas operativas principales del período.",
-    activa: true
-  },
-  {
-    id: "negocio_5.1.01",
-    workspace: "negocio",
-    codigo: "5.1.01",
-    parent_id: null,
-    nombre: "Costo de ventas",
-    tipo: "GASTO",
-    naturaleza: "DEUDORA",
-    permite_movimientos: true,
-    explicacion: "Costo directo de lo vendido o entregado.",
-    activa: true
-  },
-  {
-    id: "negocio_5.2.01",
-    workspace: "negocio",
-    codigo: "5.2.01",
-    parent_id: null,
-    nombre: "Gastos operativos / servicios",
-    tipo: "GASTO",
-    naturaleza: "DEUDORA",
-    permite_movimientos: true,
-    explicacion: "Alquiler, internet, electricidad, software y gastos recurrentes.",
-    activa: true
-  },
-  {
-    id: "negocio_5.2.02",
-    workspace: "negocio",
-    codigo: "5.2.02",
-    parent_id: null,
-    nombre: "Transporte y movilidad",
-    tipo: "GASTO",
-    naturaleza: "DEUDORA",
-    permite_movimientos: true,
-    explicacion: "Pasajes, combustible o envíos asociados a la operación.",
-    activa: true
-  },
-
-  // ================= PERSONAL (control / puente recomendado) =================
-  {
-    id: "personal_1.1.01",
-    workspace: "personal",
-    codigo: "1.1.01",
-    parent_id: null,
-    nombre: "Caja",
-    tipo: "ACTIVO",
-    naturaleza: "DEUDORA",
-    permite_movimientos: true,
-    explicacion: "Efectivo disponible en mano para gastos cotidianos.",
-    activa: true
-  },
-  {
-    id: "personal_1.1.02",
-    workspace: "personal",
-    codigo: "1.1.02",
-    parent_id: null,
-    nombre: "Bancos",
-    tipo: "ACTIVO",
-    naturaleza: "DEUDORA",
-    permite_movimientos: true,
-    explicacion: "Cuentas bancarias personales para pagos y conciliación.",
-    activa: true
-  },
-  {
-    id: "personal_1.1.04",
-    workspace: "personal",
-    codigo: "1.1.04",
-    parent_id: null,
-    nombre: "Billeteras digitales",
-    tipo: "ACTIVO",
-    naturaleza: "DEUDORA",
-    permite_movimientos: true,
-    explicacion: "Saldos en apps o billeteras electrónicas de uso personal.",
-    activa: true
-  },
-  {
-    id: "personal_3.2.01",
-    workspace: "personal",
-    codigo: "3.2.01",
-    parent_id: null,
-    nombre: "Retiros personales",
-    tipo: "PATRIMONIO",
-    naturaleza: "DEUDORA",
-    permite_movimientos: true,
-    explicacion: "Cuenta puente/control para separar extracciones personales del flujo del negocio.",
-    activa: true
-  }
+  { codigo: "1.1.01", nombre: "Efectivo y Caja", tipo: "ACTIVO", naturaleza: "DEUDORA", explicacion: "Billetes y monedas en mano o efectivo cobrado en caja." },
+  { codigo: "1.1.02", nombre: "Bancos / Débito", tipo: "ACTIVO", naturaleza: "DEUDORA", explicacion: "Saldos disponibles en cuentas bancarias, ahorro o billeteras digitales." },
+  { codigo: "1.1.03", nombre: "Cuentas por Cobrar", tipo: "ACTIVO", naturaleza: "DEUDORA", explicacion: "Préstamos por cobrar o ventas a crédito pendientes de cobro." },
+  { codigo: "1.1.04", nombre: "Inventario / Mercancía", tipo: "ACTIVO", naturaleza: "DEUDORA", explicacion: "Productos listos para la venta o insumos en almacén." },
+  { codigo: "2.1.01", nombre: "Cuentas por Pagar / Tarjetas", tipo: "PASIVO", naturaleza: "ACREEDORA", explicacion: "Deudas con proveedores, préstamos o consumos financiados con tarjeta." },
+  { codigo: "2.1.02", nombre: "Impuestos por Pagar", tipo: "PASIVO", naturaleza: "ACREEDORA", explicacion: "Retenciones o tributos causados pendientes de liquidación." },
+  { codigo: "3.1.01", nombre: "Capital / Patrimonio Neto", tipo: "PATRIMONIO", naturaleza: "ACREEDORA", explicacion: "Aportes iniciales, capital acumulado y diferencias de cierre." },
+  { codigo: "3.1.02", nombre: "Retiros del Propietario", tipo: "PATRIMONIO", naturaleza: "DEUDORA", explicacion: "Extracciones de fondos del negocio hacia el ámbito personal." },
+  { codigo: "4.1.01", nombre: "Ingresos Principales", tipo: "INGRESO", naturaleza: "ACREEDORA", explicacion: "Salarios, honorarios, ventas de productos o prestación de servicios." },
+  { codigo: "4.1.02", nombre: "Otros Ingresos / Aportes", tipo: "INGRESO", naturaleza: "ACREEDORA", explicacion: "Reembolsos, rendimientos o entradas no operativas." },
+  { codigo: "5.1.01", nombre: "Costo de Ventas / Vivienda", tipo: "GASTO", naturaleza: "DEUDORA", explicacion: "Costo directo de ventas o gastos base de vivienda y servicios." },
+  { codigo: "5.1.02", nombre: "Alimentación y Operación", tipo: "GASTO", naturaleza: "DEUDORA", explicacion: "Mercado, comidas o gastos operativos recurrentes." },
+  { codigo: "5.1.03", nombre: "Transporte, Salud y Marketing", tipo: "GASTO", naturaleza: "DEUDORA", explicacion: "Movilidad, salud, estudios, publicidad y comisiones." },
+  { codigo: "5.1.04", nombre: "Ocio y Suscripciones", tipo: "GASTO", naturaleza: "DEUDORA", explicacion: "Entretenimiento, ropa no esencial y plataformas digitales." }
 ];
 
-export function buildSeedAccounts({ deviceId, nowIso = new Date().toISOString(), syncStatus = "pending" }) {
-  return SEED_ACCOUNTS.map((acc) => ({
-    ...acc,
-    updated_at: nowIso,
-    device_id: deviceId,
-    sync_status: syncStatus
-  }));
+export function buildUniversalSeedAccounts() {
+  const seen = new Map();
+  for (const acc of SEED_ACCOUNTS) {
+    const code = String(acc.codigo).trim();
+    if (!seen.has(code)) {
+      seen.set(code, { ...acc, codigo: code });
+    }
+  }
+  return Array.from(seen.values());
 }
