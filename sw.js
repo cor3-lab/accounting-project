@@ -1,7 +1,7 @@
 // sw.js
 // Service Worker offline-first para Proyecto de Contabilidad
 
-const CACHE_NAME = "proyecto-contabilidad-v3";
+const CACHE_NAME = "proyecto-contabilidad-v4";
 const ASSETS = [
   "./",
   "./index.html",
