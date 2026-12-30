@@ -9,6 +9,14 @@ import {
 
 const TRACKED_FIELDS = ["nombre", "tipo", "naturaleza", "explicacion"];
 
+function normalizeWorkspace(workspace) {
+  const clean = String(workspace || "").trim().toLowerCase();
+  if (!clean) {
+    throw new Error("El identificador de perfil (workspace) es obligatorio.");
+  }
+  return clean;
+}
+
 function computeChanges(prev, next) {
   const changes = {};
   for (const field of TRACKED_FIELDS) {
@@ -20,22 +28,30 @@ function computeChanges(prev, next) {
 }
 
 function makeVersionId(codigo, version) {
-  return `${codigo}@v${version}_${Date.now()}`;
+  const rand = Math.random().toString(36).slice(2, 7);
+  return `${codigo}@v${version}_${Date.now()}_${rand}`;
 }
 
 export function activationId(workspace, codigo) {
-  return `${workspace}__${codigo}`;
+  const ws = normalizeWorkspace(workspace);
+  const cleanCode = String(codigo || "").trim();
+  return `${ws}__${cleanCode}`;
 }
 
 /**
  * Precarga el catálogo universal inicial (v1) si aún no existe.
  */
 export async function seedUniversalCatalog(seedList = []) {
+  if (!Array.isArray(seedList) || seedList.length === 0) {
+    return { created: 0 };
+  }
+
   const now = new Date().toISOString();
   const deviceId = getDeviceId();
   let created = 0;
 
   for (const item of seedList) {
+    if (!item || !item.codigo) continue;
     const codigo = String(item.codigo).trim();
     const existing = await getRecord("universal_accounts", codigo);
     if (existing) continue;
@@ -83,7 +99,7 @@ export async function seedUniversalCatalog(seedList = []) {
  */
 export async function updateUniversalAccountVersion({
   codigo,
-  patch,
+  patch = {},
   reason,
   effectiveFrom = null,
   retroactive = false
@@ -100,13 +116,14 @@ export async function updateUniversalAccountVersion({
   const nextVersion = Number(current.version || 1) + 1;
   const now = new Date().toISOString();
   const deviceId = getDeviceId();
+  const safePatch = patch && typeof patch === "object" ? patch : {};
 
   const updated = {
     ...current,
-    nombre: patch.nombre ?? current.nombre,
-    tipo: patch.tipo ?? current.tipo,
-    naturaleza: patch.naturaleza ?? current.naturaleza,
-    explicacion: patch.explicacion ?? current.explicacion,
+    nombre: safePatch.nombre ?? current.nombre,
+    tipo: safePatch.tipo ?? current.tipo,
+    naturaleza: safePatch.naturaleza ?? current.naturaleza,
+    explicacion: safePatch.explicacion ?? current.explicacion,
     version: nextVersion,
     effective_from: effectiveFrom || current.effective_from,
     updated_at: now,
@@ -142,6 +159,7 @@ export async function updateUniversalAccountVersion({
  * Activa o desactiva una cuenta universal para un perfil (workspace).
  */
 export async function setAccountActivation(workspace, codigo, active, alias = "") {
+  const ws = normalizeWorkspace(workspace);
   const cleanCode = String(codigo || "").trim();
   const uAcc = await getRecord("universal_accounts", cleanCode);
   if (!uAcc) {
@@ -150,8 +168,8 @@ export async function setAccountActivation(workspace, codigo, active, alias = ""
 
   const now = new Date().toISOString();
   const record = {
-    id: activationId(workspace, cleanCode),
-    workspace,
+    id: activationId(ws, cleanCode),
+    workspace: ws,
     codigo: cleanCode,
     active: Boolean(active),
     alias: String(alias || "").trim(),
@@ -167,9 +185,10 @@ export async function setAccountActivation(workspace, codigo, active, alias = ""
  * Lista el catálogo universal fusionado con el estado de activación del perfil activo.
  */
 export async function getCatalogForWorkspace(workspace, { onlyActive = false } = {}) {
+  const ws = normalizeWorkspace(workspace);
   const [universal, activations] = await Promise.all([
     getAllRecords("universal_accounts"),
-    getAllByIndex("account_activations", "workspace", workspace)
+    getAllByIndex("account_activations", "workspace", ws)
   ]);
 
   const actMap = new Map(activations.map((a) => [a.codigo, a]));
@@ -179,7 +198,7 @@ export async function getCatalogForWorkspace(workspace, { onlyActive = false } =
       const act = actMap.get(u.codigo);
       return {
         ...u,
-        workspace,
+        workspace: ws,
         active: act ? Boolean(act.active) : false,
         alias: act?.alias || "",
         activated_version: act?.activated_version ?? null
@@ -206,12 +225,15 @@ export async function resolveAccountAtDate(codigo, fechaISO) {
   const history = await getAccountVersionHistory(codigo);
   if (!history.length) return null;
 
-  const asc = [...history].sort((a, b) => a.version - b.version);
+  const asc = [...history].sort((a, b) => a.version - a.version);
   let chosen = asc[0];
+  const targetDate = String(fechaISO || "").trim();
 
-  for (const v of asc) {
-    if (v.effective_from && v.effective_from <= fechaISO) {
-      chosen = v;
+  if (targetDate) {
+    for (const v of asc) {
+      if (v.effective_from && v.effective_from <= targetDate) {
+        chosen = v;
+      }
     }
   }
   return chosen.snapshot;
