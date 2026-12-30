@@ -35,6 +35,10 @@ export function openLedgerDB() {
 
     request.onsuccess = () => {
       dbInstance = request.result;
+      dbInstance.onversionchange = () => {
+        dbInstance.close();
+        dbInstance = null;
+      };
       dbInstance.onclose = () => {
         dbInstance = null;
       };
@@ -76,6 +80,33 @@ export async function putRecord(storeName, record) {
   });
 }
 
+export async function putMany(storeName, records = []) {
+  const db = await openLedgerDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, "readwrite");
+    const store = tx.objectStore(storeName);
+
+    for (const record of records) {
+      store.put(record);
+    }
+
+    tx.oncomplete = () => resolve({ count: records.length });
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error(`Transacción abortada en ${storeName}`));
+  });
+}
+
+export async function clearStore(storeName) {
+  const db = await openLedgerDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, "readwrite");
+    tx.objectStore(storeName).clear();
+    tx.oncomplete = () => resolve({ cleared: true, storeName });
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error(`No se pudo limpiar ${storeName}`));
+  });
+}
+
 export async function seedAccountsIfEmpty() {
   const db = await openLedgerDB();
   const deviceId = getDeviceId();
@@ -85,6 +116,8 @@ export async function seedAccountsIfEmpty() {
     const tx = db.transaction(["accounts", "meta"], "readwrite");
     const accountsStore = tx.objectStore("accounts");
     const metaStore = tx.objectStore("meta");
+
+    let result = { seeded: false, count: 0 };
 
     const countReq = accountsStore.count();
 
@@ -108,13 +141,15 @@ export async function seedAccountsIfEmpty() {
           count: seedList.length
         });
 
-        resolve({ seeded: true, count: seedList.length });
+        result = { seeded: true, count: seedList.length };
       } else {
-        resolve({ seeded: false, count: total });
+        result = { seeded: false, count: total };
       }
     };
 
     countReq.onerror = () => reject(countReq.error);
+    tx.oncomplete = () => resolve(result);
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error("Transacción abortada en seedAccountsIfEmpty"));
   });
 }
