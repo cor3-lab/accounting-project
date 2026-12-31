@@ -181,8 +181,15 @@ export async function updateAccount(accountId, patch = {}, { allowAccountingChan
     workspace
   });
 
+  const changedCodigo = nextCodigo !== current.codigo;
   const changedTipo = nextTipo !== current.tipo;
   const changedNaturaleza = nextNaturaleza !== current.naturaleza;
+
+  if (hasEntries && changedCodigo) {
+    throw new Error(
+      "Esta cuenta ya tiene asientos registrados: no se puede cambiar su código sin romper el historial."
+    );
+  }
 
   if (hasEntries && (changedTipo || changedNaturaleza) && !allowAccountingChange) {
     throw new Error(
@@ -247,112 +254,7 @@ export function sortAndFilterAccounts(accounts = [], { query = "", onlyActive = 
     })
     .sort((a, b) => a.codigo.localeCompare(b.codigo, undefined, { numeric: true }));
 }
-```[span_8](start_span)[span_8](end_span)
-
----
-
-### 2. Código completo para `js/ui/chartView.js`
-
-```javascript
-// js/ui/chartView.js
-// Vista del Plan de Cuentas: búsqueda, explicación, alta, edición protegida y activar/desactivar
-
-import { ACCOUNT_NATURES, ACCOUNT_TYPES } from "../config.js";
-import { getByIndex } from "../db/indexeddb.js";
-import {
-  accountHasEntries,
-  createAccount,
-  setAccountActive,
-  sortAndFilterAccounts,
-  suggestChildCode,
-  suggestNatureByType,
-  updateAccount
-} from "../domain/accounts.js";
-import { getCatalogForWorkspace } from "../domain/universalChart.js";
-
-// Reemplaza por el hash SHA-256 en minúsculas de tu palabra clave de edición
-const EDIT_KEYWORD_SHA256 = "PEGA_AQUI_EL_HASH_SHA256_EN_MINUSCULAS";
-
-async function verifyEditKeyword(keyword) {
-  const clean = String(keyword || "").trim();
-  if (!clean || !window.crypto?.subtle) return false;
-  if (!EDIT_KEYWORD_SHA256 || EDIT_KEYWORD_SHA256.startsWith("PEGA_AQUI")) {
-    return false;
-  }
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(clean)
-  );
-  const hex = [...new Uint8Array(digest)]
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-  return hex === EDIT_KEYWORD_SHA256;
-}
-
-function escapeHtml(value) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-export function renderChartView({ container, workspace, onAccountsChanged }) {
-  let accounts = [];
-  let query = "";
-  let onlyActive = false;
-  let renderToken = 0;
-  let editingAccountId = null;
-  let editingHasEntries = false;
-
-  const safeWorkspace = escapeHtml(workspace);
-
-  container.innerHTML = `
-    <section class="chart-view">
-      <header class="chart-header">
-        <div>
-          <h2>Plan de cuentas (${safeWorkspace})</h2>
-          <p class="muted">Consulta criterios contables o agrega nuevas cuentas sin duplicar códigos.</p>
-        </div>
-        <button type="button" id="btnToggleNewAccount">+ Nueva cuenta</button>
-      </header>
-
-      <div class="chart-toolbar">
-        <input type="search" id="chartSearch" placeholder="Buscar por código, nombre o explicación..." />
-        <label>
-          <input type="checkbox" id="chartOnlyActive" />
-          Solo activas
-        </label>
-      </div>
-
-      <form id="newAccountForm" class="card hidden" novalidate>
-        <h3>Añadir cuenta a ${safeWorkspace}</h3>
-        <div class="grid-2">
-          <label>
-            Cuenta padre (opcional)
-            <select id="accParent"></select>
-          </label>
-          <label>
-            Código
-            <input type="text" id="accCodigo" placeholder="Ej. 1.1.05" required />
-          </label>
-          <label>
-            Nombre
-            <input type="text" id="accNombre" placeholder="Ej. Caja chica sucursal" required />
-          </label>
-          <label>
-            Tipo
-            <select id="accTipo">
-              ${ACCOUNT_TYPES.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join("")}
-            </select>
-          </label>
-          <label>
-            Naturaleza
-            <select id="accNaturaleza">
-              ${ACCOUNT_NATURES.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("")}
-            </select>
-          </label>
-          <label class="checkbox-inline">
+kbox-inline">
             <input type="checkbox" id="accPermiteMov" checked />
             Permite movimientos directos
           </label>
