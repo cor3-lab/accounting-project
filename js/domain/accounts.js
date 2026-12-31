@@ -254,54 +254,7 @@ export function sortAndFilterAccounts(accounts = [], { query = "", onlyActive = 
     })
     .sort((a, b) => a.codigo.localeCompare(b.codigo, undefined, { numeric: true }));
 }
-peHtml(n)}</option>`).join("")}
-            </select>
-          </label>
-          <label class="checkbox-inline">
-            <input type="checkbox" id="editPermiteMov" />
-            Permite movimientos directos
-          </label>
-          <label id="editForceWrap" class="checkbox-inline hidden">
-            <input type="checkbox" id="editForceAccounting" />
-            Forzar reclasificación contable
-          </label>
-        </div>
-        <label>
-          Explicación / criterio de uso
-          <textarea id="editExplicacion" rows="2" required></textarea>
-        </label>
-        <label>
-          Palabra clave de autorización
-          <input type="password" id="editKeyword" autocomplete="off" placeholder="Ingresa la palabra clave" required />
-        </label>
-        <div id="editFormError" class="error-text" role="alert"></div>
-        <div class="actions">
-          <button type="submit" id="btnUpdateAccount">Guardar cambios</button>
-          <button type="button" id="btnCancelEdit">Cancelar</button>
-        </div>
-      </form>
-
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Código</th>
-              <th>Cuenta</th>
-              <th>Tipo</th>
-              <th>Naturaleza</th>
-              <th>Explicación</th>
-              <th>Estado</th>
-              <th>Sync</th>
-              <th>Acción</th>
-            </tr>
-          </thead>
-          <tbody id="chartRows" aria-live="polite"></tbody>
-        </table>
-      </div>
-    </section>
-  `;
-
-  const elForm = container.querySelector("#newAccountForm");
+"#newAccountForm");
   const elError = container.querySelector("#accFormError");
   const elParent = container.querySelector("#accParent");
   const elCodigo = container.querySelector("#accCodigo");
