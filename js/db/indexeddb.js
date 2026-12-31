@@ -23,20 +23,17 @@ export function openLedgerDB() {
         db.createObjectStore("meta", { keyPath: "key" });
       }
 
-      // Catálogo universal base (1 registro por código contable)
       if (!db.objectStoreNames.contains("universal_accounts")) {
         const uStore = db.createObjectStore("universal_accounts", { keyPath: "codigo" });
         uStore.createIndex("tipo", "tipo", { unique: false });
       }
 
-      // Bitácora de versiones (auditoría de cambios retroactivos)
       if (!db.objectStoreNames.contains("account_versions")) {
         const vStore = db.createObjectStore("account_versions", { keyPath: "id" });
         vStore.createIndex("codigo", "codigo", { unique: false });
         vStore.createIndex("version", "version", { unique: false });
       }
 
-      // Activación por perfil (workspace + codigo)
       if (!db.objectStoreNames.contains("account_activations")) {
         const aStore = db.createObjectStore("account_activations", { keyPath: "id" });
         aStore.createIndex("workspace", "workspace", { unique: false });
@@ -78,6 +75,13 @@ export async function getAllByIndex(storeName, indexName, value) {
     req.onsuccess = () => resolve(req.result || []);
     req.onerror = () => reject(req.error);
   });
+}
+
+export async function getByIndex(storeName, indexName, value) {
+  if (value === undefined) {
+    return getAllRecords(storeName);
+  }
+  return getAllByIndex(storeName, indexName, value);
 }
 
 export async function getAllRecords(storeName) {
