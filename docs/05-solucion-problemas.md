@@ -1,25 +1,34 @@
-# Solución de problemas
+# 5. Solución de problemas
 
-Guía rápida para diagnosticar fallos frecuentes en el despliegue, la caché de la PWA o el arranque de la aplicación.
+Guía práctica para diagnosticar y resolver los fallos más comunes al usar la PWA o al subir cambios al repositorio.
 
-## 1. Fallos en `Verify structure and SW assets` (GitHub Actions)
+## 1. Fallos en GitHub Actions (`Verify JS syntax and SW assets`)
 
-* **Archivo faltante en `ASSETS`:** el paso comprueba que cada ruta listada en `sw.js` exista en el repositorio. Si falta un módulo (por ejemplo, `js/domain/workspaces.js` o `js/domain/transfers.js`), créalo en su ruta o retira la referencia de `ASSETS`.
-* **Mayúsculas y minúsculas:** en Linux (runners de GitHub Actions y GitHub Pages) las rutas son sensibles a mayúsculas. Mantén `css/styles.css` en minúsculas y alinea `index.html`, `sw.js` y `deploy.yml`.
-* **Carpeta duplicada:** verifica que no exista `js/js/` anidada por error al subir archivos.
+El paso de verificación ejecuta `node --check` sobre todos los archivos `.js` y comprueba la lista `ASSETS` de `sw.js`:
 
-## 2. Pantalla en negro o no carga al abrir la PWA
+* **`SyntaxError: Unexpected token` / `Unexpected identifier`:** suele ocurrir al editar archivos desde el móvil cuando se pega un bloque encima de otro, queda texto Markdown (`###` o ```` ``` ````) dentro de un `.js`, o el archivo queda cortado al final.
+  * *Solución:* abre el archivo afectado en GitHub, usa **Seleccionar todo → Borrar**, pega el archivo completo y limpio, y haz *commit*.
+* **Archivo faltante en `ASSETS`:** cada ruta listada en `sw.js` debe existir exactamente en el repositorio. Si creaste o borraste un módulo (ej. `workspaces.js`, `transfers.js`), actualiza `ASSETS`.
+* **Mayúsculas y minúsculas:** Linux (GitHub Actions y GitHub Pages) distingue entre `styles.css` y `Styles.css`. Mantén `css/styles.css` en minúsculas.
+* **Carpeta duplicada:** verifica que no exista una carpeta anidada `js/js/` creada por error al subir archivos.
 
-* **Error en cadena de `import`:** un fallo de sintaxis, ruta incorrecta o nombre de exportación distinto en `js/ui/app.js` o en los módulos de `domain/`/`db/` detiene el `<script type="module">` antes de pintar `#app`. Revisa el primer error en **Consola** y cualquier `404` en **Red**.
-* **Caché antigua del Service Worker:** si el navegador conserva una versión previa, abre DevTools → **Aplicación / Almacenamiento** → desregistra el Service Worker, limpia **Cache Storage** y haz una recarga forzada.
-* **Despliegue incompleto:** confirma en **Acciones** que la última ejecución posterior a tu *commit* haya completado todos los pasos, no solo una corrida anterior.
+## 2. Problemas al editar cuentas con palabra clave
 
-## 3. Problemas con IndexedDB o transferencias
+* **Mensaje: *"Configura EDIT_KEYWORD_SHA256 antes de guardar cambios"*:** la constante `EDIT_KEYWORD_SHA256` en `js/ui/chartView.js` todavía tiene un texto de marcador o no es un hash hexadecimal válido de 64 caracteres.
+* **Mensaje: *"Palabra clave incorrecta. No se aplicaron cambios"*:** la palabra ingresada no coincide con el hash configurado (revisa mayúsculas, minúsculas y espacios).
+* **No deja cambiar el `codigo` ni `tipo`/`naturaleza`:** es un comportamiento esperado cuando la cuenta **ya tiene asientos registrados**. El `codigo` se bloquea para proteger el historial; `tipo` y `naturaleza` solo se desbloquean marcando **Forzar reclasificación contable**.
 
-* **Índices o almacenes ausentes:** si agregas un índice nuevo (como `transfer_group_id` en `entries`), incrementa `DB_VERSION` en `js/config.js` para que `onupgradeneeded` actualice la base.
-* **Cuentas que no aparecen en Nuevo asiento:** confirma que estén activas en `account_activations` para el perfil seleccionado y que no haya duplicados de código en el catálogo base.
+## 3. Pantalla en negro o cambios que no se ven en la PWA
 
-## 4. Sincronización estancada en `pending`
+* **Error en cadena de `import`:** si un archivo tiene error de sintaxis o un nombre de exportación distinto, el navegador detiene la app antes de dibujarla. Revisa la pestaña **Consola** y cualquier error `404` en **Red** en DevTools.
+* **Caché antigua del Service Worker:** si ya subiste los cambios pero sigues viendo la versión anterior:
+  1. Abre DevTools → **Aplicación / Almacenamiento**.
+  2. Desregistra el Service Worker y borra **Cache Storage**.
+  3. Haz una recarga forzada del navegador (o cierra todas las pestañas de la PWA y ábrela de nuevo).
+* **Despliegue no finalizado:** confirma en GitHub → **Actions** que tanto el workflow de verificación como `pages build and deployment` hayan terminado en verde **después** de tu último *commit*.
 
-* Revisa que exista conectividad y que el transporte remoto haya devuelto confirmación antes de marcar `synced` o actualizar `last_sync_at` en `meta`.
-* Si pruebas el flujo sin credenciales reales, valida primero `collectPendingChanges()` con un adaptador de prueba.
+## 4. Problemas con IndexedDB o sincronización estancada
+
+* **Índices o almacenes ausentes:** si modificaste el esquema (como `transfer_group_id` en `entries`), incrementa `DB_VERSION` en `js/config.js` para ejecutar `onupgradeneeded`.
+* **Cuentas que no aparecen en Nuevo asiento:** confirma que estén **Activas** para el perfil seleccionado y sin códigos duplicados.
+* **Registros estancados en `pending`:** verifica tu conexión a internet y que el adaptador remoto haya devuelto confirmación antes de esperar el cambio a `synced`.
