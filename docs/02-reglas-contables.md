@@ -19,3 +19,4 @@
 * Evita duplicar códigos dentro del mismo perfil.
 * Exige una explicación breve al crear una cuenta nueva para mantener el criterio contable.
 * Si una cuenta ya tiene movimientos, desactívala en lugar de eliminarla.
+* Palabra clave para modificación de plan de cuenta: `computare`
