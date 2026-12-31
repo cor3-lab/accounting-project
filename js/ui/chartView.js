@@ -1,16 +1,37 @@
 // js/ui/chartView.js
-// Vista del Plan de Cuentas: búsqueda, explicación, activar/desactivar y alta de cuentas
+// Vista del Plan de Cuentas: búsqueda, explicación, alta, edición protegida y activar/desactivar
 
 import { ACCOUNT_NATURES, ACCOUNT_TYPES } from "../config.js";
 import { getByIndex } from "../db/indexeddb.js";
 import {
+  accountHasEntries,
   createAccount,
   setAccountActive,
   sortAndFilterAccounts,
   suggestChildCode,
-  suggestNatureByType
+  suggestNatureByType,
+  updateAccount
 } from "../domain/accounts.js";
 import { getCatalogForWorkspace } from "../domain/universalChart.js";
+
+// Reemplaza por el hash SHA-256 en minúsculas de tu palabra clave de edición
+const EDIT_KEYWORD_SHA256 = "PEGA_AQUI_EL_HASH_SHA256_EN_MINUSCULAS";
+
+async function verifyEditKeyword(keyword) {
+  const clean = String(keyword || "").trim();
+  if (!clean || !window.crypto?.subtle) return false;
+  if (!EDIT_KEYWORD_SHA256 || EDIT_KEYWORD_SHA256.startsWith("PEGA_AQUI")) {
+    return false;
+  }
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(clean)
+  );
+  const hex = [...new Uint8Array(digest)]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  return hex === EDIT_KEYWORD_SHA256;
+}
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -25,6 +46,8 @@ export function renderChartView({ container, workspace, onAccountsChanged }) {
   let query = "";
   let onlyActive = false;
   let renderToken = 0;
+  let editingAccountId = null;
+  let editingHasEntries = false;
 
   const safeWorkspace = escapeHtml(workspace);
 
@@ -89,6 +112,56 @@ export function renderChartView({ container, workspace, onAccountsChanged }) {
         </div>
       </form>
 
+      <form id="editAccountForm" class="card hidden" novalidate>
+        <h3>Editar cuenta en ${safeWorkspace}</h3>
+        <p id="editEntriesNotice" class="muted hidden">
+          Esta cuenta ya tiene asientos registrados: tipo y naturaleza quedan protegidos por defecto.
+        </p>
+        <div class="grid-2">
+          <label>
+            Código
+            <input type="text" id="editCodigo" required />
+          </label>
+          <label>
+            Nombre
+            <input type="text" id="editNombre" required />
+          </label>
+          <label>
+            Tipo
+            <select id="editTipo">
+              ${ACCOUNT_TYPES.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join("")}
+            </select>
+          </label>
+          <label>
+            Naturaleza
+            <select id="editNaturaleza">
+              ${ACCOUNT_NATURES.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("")}
+            </select>
+          </label>
+          <label class="checkbox-inline">
+            <input type="checkbox" id="editPermiteMov" />
+            Permite movimientos directos
+          </label>
+          <label id="editForceWrap" class="checkbox-inline hidden">
+            <input type="checkbox" id="editForceAccounting" />
+            Forzar reclasificación contable
+          </label>
+        </div>
+        <label>
+          Explicación / criterio de uso
+          <textarea id="editExplicacion" rows="2" required></textarea>
+        </label>
+        <label>
+          Palabra clave de autorización
+          <input type="password" id="editKeyword" autocomplete="off" placeholder="Ingresa la palabra clave" required />
+        </label>
+        <div id="editFormError" class="error-text" role="alert"></div>
+        <div class="actions">
+          <button type="submit" id="btnUpdateAccount">Guardar cambios</button>
+          <button type="button" id="btnCancelEdit">Cancelar</button>
+        </div>
+      </form>
+
       <div class="table-wrap">
         <table>
           <thead>
@@ -120,6 +193,22 @@ export function renderChartView({ container, workspace, onAccountsChanged }) {
   const elBtnCancel = container.querySelector("#btnCancelAccount");
   const elTipo = container.querySelector("#accTipo");
   const elNaturaleza = container.querySelector("#accNaturaleza");
+
+  const elEditForm = container.querySelector("#editAccountForm");
+  const elEditNotice = container.querySelector("#editEntriesNotice");
+  const elEditCodigo = container.querySelector("#editCodigo");
+  const elEditNombre = container.querySelector("#editNombre");
+  const elEditTipo = container.querySelector("#editTipo");
+  const elEditNaturaleza = container.querySelector("#editNaturaleza");
+  const elEditPermiteMov = container.querySelector("#editPermiteMov");
+  const elEditForceWrap = container.querySelector("#editForceWrap");
+  const elEditForceAccounting = container.querySelector("#editForceAccounting");
+  const elEditExplicacion = container.querySelector("#editExplicacion");
+  const elEditKeyword = container.querySelector("#editKeyword");
+  const elEditError = container.querySelector("#editFormError");
+  const elBtnUpdate = container.querySelector("#btnUpdateAccount");
+  const elBtnCancelEdit = container.querySelector("#btnCancelEdit");
+
   const elRows = container.querySelector("#chartRows");
   const elSearch = container.querySelector("#chartSearch");
   const elOnlyActive = container.querySelector("#chartOnlyActive");
@@ -128,6 +217,18 @@ export function renderChartView({ container, workspace, onAccountsChanged }) {
 
   function isStillMounted() {
     return container.isConnected && container.querySelector("#chartRows") === elRows;
+  }
+
+  function closeEditForm() {
+    editingAccountId = null;
+    editingHasEntries = false;
+    elEditForm.classList.add("hidden");
+    elEditForm.reset();
+    elEditNotice.classList.add("hidden");
+    elEditForceWrap.classList.add("hidden");
+    elEditTipo.disabled = false;
+    elEditNaturaleza.disabled = false;
+    elEditError.textContent = "";
   }
 
   function fillParentSelect() {
@@ -161,6 +262,7 @@ export function renderChartView({ container, workspace, onAccountsChanged }) {
           <td>${acc.activa === false ? "Inactiva" : "Activa"}</td>
           <td>${escapeHtml(acc.sync_status || "pending")}</td>
           <td>
+            <button type="button" data-edit-id="${escapeHtml(acc.id)}">Editar</button>
             <button type="button" data-toggle-id="${escapeHtml(acc.id)}" data-next-active="${acc.activa === false}">
               ${acc.activa === false ? "Activar" : "Desactivar"}
             </button>
@@ -217,6 +319,7 @@ export function renderChartView({ container, workspace, onAccountsChanged }) {
   }
 
   container.querySelector("#btnToggleNewAccount").addEventListener("click", () => {
+    closeEditForm();
     elForm.classList.toggle("hidden");
     elError.textContent = "";
     elNaturaleza.value = suggestNatureByType(elTipo.value);
@@ -228,6 +331,8 @@ export function renderChartView({ container, workspace, onAccountsChanged }) {
     codeWasSuggested = false;
     elError.textContent = "";
   });
+
+  elBtnCancelEdit.addEventListener("click", closeEditForm);
 
   elCodigo.addEventListener("input", () => {
     codeWasSuggested = false;
@@ -290,6 +395,116 @@ export function renderChartView({ container, workspace, onAccountsChanged }) {
       if (typeof onAccountsChanged === "function") onAccountsChanged();
     } catch (err) {
       elError.textContent = err.message || "No se pudo guardar la cuenta.";
+    } finally {
+      if (elBtnSave) elBtnSave.disabled = false;
+      if (elBtnCancel) elBtnCancel.disabled = false;
+    }
+  });
+
+  elEditForceAccounting.addEventListener("change", () => {
+    const unlocked = !editingHasEntries || elEditForceAccounting.checked;
+    elEditTipo.disabled = !unlocked;
+    elEditNaturaleza.disabled = !unlocked;
+  });
+
+  elEditForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!editingAccountId) return;
+    elEditError.textContent = "";
+
+    if (elBtnUpdate) elBtnUpdate.disabled = true;
+    if (elBtnCancelEdit) elBtnCancelEdit.disabled = true;
+
+    try {
+      const authorized = await verifyEditKeyword(elEditKeyword.value);
+      if (!authorized) {
+        elEditError.textContent = "Palabra clave incorrecta. No se aplicaron cambios.";
+        return;
+      }
+
+      const allowAccountingChange = editingHasEntries && elEditForceAccounting.checked;
+      await updateAccount(
+        editingAccountId,
+        {
+          codigo: elEditCodigo.value,
+          nombre: elEditNombre.value,
+          tipo: elEditTipo.value,
+          naturaleza: elEditNaturaleza.value,
+          permite_movimientos: elEditPermiteMov.checked,
+          explicacion: elEditExplicacion.value
+        },
+        { allowAccountingChange }
+      );
+
+      closeEditForm();
+      await refresh();
+      if (typeof onAccountsChanged === "function") onAccountsChanged();
+    } catch (err) {
+      elEditError.textContent = err.message || "No se pudieron guardar los cambios.";
+    } finally {
+      if (elBtnUpdate) elBtnUpdate.disabled = false;
+      if (elBtnCancelEdit) elBtnCancelEdit.disabled = false;
+    }
+  });
+
+  elRows.addEventListener("click", async (e) => {
+    const editBtn = e.target.closest("button[data-edit-id]");
+    if (editBtn) {
+      const id = editBtn.getAttribute("data-edit-id");
+      const acc = accounts.find((a) => a.id === id);
+      if (!acc) return;
+
+      elForm.classList.add("hidden");
+      editingAccountId = acc.id;
+      elEditCodigo.value = acc.codigo || "";
+      elEditNombre.value = acc.nombre || "";
+      elEditTipo.value = acc.tipo || ACCOUNT_TYPES[0];
+      elEditNaturaleza.value = acc.naturaleza || ACCOUNT_NATURES[0];
+      elEditPermiteMov.checked = acc.permite_movimientos !== false;
+      elEditExplicacion.value = acc.explicacion || "";
+      elEditKeyword.value = "";
+      elEditError.textContent = "";
+      elEditForceAccounting.checked = false;
+
+      editingHasEntries = await accountHasEntries({
+        accountId: acc.id,
+        codigo: acc.codigo,
+        workspace
+      });
+
+      elEditNotice.classList.toggle("hidden", !editingHasEntries);
+      elEditForceWrap.classList.toggle("hidden", !editingHasEntries);
+      elEditTipo.disabled = editingHasEntries;
+      elEditNaturaleza.disabled = editingHasEntries;
+
+      elEditForm.classList.remove("hidden");
+      elEditKeyword.focus();
+      return;
+    }
+
+    const btn = e.target.closest("button[data-toggle-id]");
+    if (!btn) return;
+    const id = btn.getAttribute("data-toggle-id");
+    const nextActive = btn.getAttribute("data-next-active") === "true";
+    btn.disabled = true;
+    elError.textContent = "";
+
+    try {
+      await setAccountActive(id, nextActive);
+      await refresh();
+      if (typeof onAccountsChanged === "function") onAccountsChanged();
+    } catch (err) {
+      if (isStillMounted()) {
+        elError.textContent = err && err.message ? err.message : "No se pudo actualizar el estado de la cuenta.";
+      }
+    } finally {
+      if (btn.isConnected) btn.disabled = false;
+    }
+  });
+
+  refresh();
+}
+r la cuenta.";
     } finally {
       if (elBtnSave) elBtnSave.disabled = false;
       if (elBtnCancel) elBtnCancel.disabled = false;
