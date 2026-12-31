@@ -1,8 +1,11 @@
-name: Deploy to GitHub Pages
+name: Deploy PWA to GitHub Pages
 
 on:
   push:
-    branches: ["principal"] # Cambia a ["main"] si esa es tu rama por defecto
+    branches: ["main"]
+    paths-ignore:
+      - "README.md"
+      - "docs/**"
   workflow_dispatch:
 
 permissions:
@@ -46,16 +49,17 @@ jobs:
             }
           '
 
-      - name: Prepare dist artifact
+      - name: Build clean dist artifact
         run: |
           rm -rf dist
           mkdir -p dist
           cp -r index.html manifest.json sw.js css js dist/
+          touch dist/.nojekyll
           BUILD_TAG="${GITHUB_SHA::7}"
           sed -i "s/const CACHE_NAME = \"[^\"]*\";/const CACHE_NAME = \"proyecto-contabilidad-${BUILD_TAG}\";/" dist/sw.js
           grep -n "CACHE_NAME" dist/sw.js
 
-      - name: Upload artifact
+      - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
