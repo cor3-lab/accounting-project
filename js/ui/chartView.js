@@ -504,6 +504,247 @@ export function renderChartView({ container, workspace, onAccountsChanged }) {
 
   refresh();
 }
+cc.id)}" data-next-active="${acc.activa === false}">
+              ${acc.activa === false ? "Activar" : "Desactivar"}
+            </button>
+          </td>
+        </tr>
+      `
+      )
+      .join("");
+  }
+
+  async function syncMissingFromUniversalCatalog(existingAccounts) {
+    if (typeof getCatalogForWorkspace !== "function") return existingAccounts;
+
+    const catalog = await getCatalogForWorkspace(workspace, { onlyActive: true });
+    if (!Array.isArray(catalog) || !catalog.length) return existingAccounts;
+
+    const existingCodes = new Set(existingAccounts.map((a) => String(a.codigo)));
+    const missing = catalog.filter((item) => item.codigo && !existingCodes.has(String(item.codigo)));
+    if (!missing.length) return existingAccounts;
+
+    await Promise.all(
+      missing.map((item) =>
+        createAccount({
+          workspace,
+          parent_id: null,
+          codigo: item.codigo,
+          nombre: item.nombre || item.codigo,
+          tipo: item.tipo || "ACTIVO",
+          naturaleza: item.naturaleza || suggestNatureByType(item.tipo || "ACTIVO"),
+          permite_movimientos: true,
+          explicacion: item.explicacion || ""
+        }).catch(() => null)
+      )
+    );
+
+    return getByIndex("accounts", "workspace", workspace);
+  }
+
+  async function refresh() {
+    const token = ++renderToken;
+    try {
+      const loaded = await getByIndex("accounts", "workspace", workspace);
+      const resolved = loaded.length ? loaded : await syncMissingFromUniversalCatalog(loaded);
+      if (token !== renderToken || !isStillMounted()) return;
+      accounts = resolved;
+      fillParentSelect();
+      renderRows();
+    } catch (err) {
+      if (token !== renderToken || !isStillMounted()) return;
+      elRows.innerHTML = `<tr><td colspan="8" class="error-text">${escapeHtml(
+        err && err.message ? err.message : "No se pudieron cargar las cuentas."
+      )}</td></tr>`;
+    }
+  }
+
+  container.querySelector("#btnToggleNewAccount").addEventListener("click", () => {
+    closeEditForm();
+    elForm.classList.toggle("hidden");
+    elError.textContent = "";
+    elNaturaleza.value = suggestNatureByType(elTipo.value);
+  });
+
+  elBtnCancel.addEventListener("click", () => {
+    elForm.classList.add("hidden");
+    elForm.reset();
+    codeWasSuggested = false;
+    elError.textContent = "";
+  });
+
+  elBtnCancelEdit.addEventListener("click", closeEditForm);
+
+  elCodigo.addEventListener("input", () => {
+    codeWasSuggested = false;
+  });
+
+  elTipo.addEventListener("change", () => {
+    elNaturaleza.value = suggestNatureByType(elTipo.value);
+  });
+
+  elParent.addEventListener("change", () => {
+    const parent = accounts.find((a) => a.id === elParent.value);
+    if (parent) {
+      const suggested = suggestChildCode(parent, accounts);
+      if (suggested && (!elCodigo.value.trim() || codeWasSuggested)) {
+        elCodigo.value = suggested;
+        codeWasSuggested = true;
+      }
+      elTipo.value = parent.tipo;
+      elNaturaleza.value = suggestNatureByType(parent.tipo);
+    } else if (codeWasSuggested) {
+      elCodigo.value = "";
+      codeWasSuggested = false;
+    }
+  });
+
+  elSearch.addEventListener("input", (e) => {
+    query = e.target.value;
+    renderRows();
+  });
+
+  elOnlyActive.addEventListener("change", (e) => {
+    onlyActive = e.target.checked;
+    renderRows();
+  });
+
+  elForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    elError.textContent = "";
+
+    const parent = accounts.find((a) => a.id === elParent.value) || null;
+    if (elBtnSave) elBtnSave.disabled = true;
+    if (elBtnCancel) elBtnCancel.disabled = true;
+
+    try {
+      await createAccount({
+        workspace,
+        parent_id: parent ? parent.id : null,
+        codigo: elCodigo.value,
+        nombre: elNombre.value,
+        tipo: elTipo.value,
+        naturaleza: elNaturaleza.value,
+        permite_movimientos: elPermiteMov.checked,
+        explicacion: elExplicacion.value
+      });
+
+      elForm.reset();
+      codeWasSuggested = false;
+      elForm.classList.add("hidden");
+      await refresh();
+      if (typeof onAccountsChanged === "function") onAccountsChanged();
+    } catch (err) {
+      elError.textContent = err.message || "No se pudo guardar la cuenta.";
+    } finally {
+      if (elBtnSave) elBtnSave.disabled = false;
+      if (elBtnCancel) elBtnCancel.disabled = false;
+    }
+  });
+
+  elEditForceAccounting.addEventListener("change", () => {
+    const unlocked = !editingHasEntries || elEditForceAccounting.checked;
+    elEditTipo.disabled = !unlocked;
+    elEditNaturaleza.disabled = !unlocked;
+  });
+
+  elEditForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!editingAccountId) return;
+    elEditError.textContent = "";
+
+    if (elBtnUpdate) elBtnUpdate.disabled = true;
+    if (elBtnCancelEdit) elBtnCancelEdit.disabled = true;
+
+    try {
+      const authorized = await verifyEditKeyword(elEditKeyword.value);
+      if (!authorized) {
+        elEditError.textContent = "Palabra clave incorrecta. No se aplicaron cambios.";
+        return;
+      }
+
+      const allowAccountingChange = editingHasEntries && elEditForceAccounting.checked;
+      await updateAccount(
+        editingAccountId,
+        {
+          codigo: elEditCodigo.value,
+          nombre: elEditNombre.value,
+          tipo: elEditTipo.value,
+          naturaleza: elEditNaturaleza.value,
+          permite_movimientos: elEditPermiteMov.checked,
+          explicacion: elEditExplicacion.value
+        },
+        { allowAccountingChange }
+      );
+
+      closeEditForm();
+      await refresh();
+      if (typeof onAccountsChanged === "function") onAccountsChanged();
+    } catch (err) {
+      elEditError.textContent = err.message || "No se pudieron guardar los cambios.";
+    } finally {
+      if (elBtnUpdate) elBtnUpdate.disabled = false;
+      if (elBtnCancelEdit) elBtnCancelEdit.disabled = false;
+    }
+  });
+
+  elRows.addEventListener("click", async (e) => {
+    const editBtn = e.target.closest("button[data-edit-id]");
+    if (editBtn) {
+      const id = editBtn.getAttribute("data-edit-id");
+      const acc = accounts.find((a) => a.id === id);
+      if (!acc) return;
+
+      elForm.classList.add("hidden");
+      editingAccountId = acc.id;
+      elEditCodigo.value = acc.codigo || "";
+      elEditNombre.value = acc.nombre || "";
+      elEditTipo.value = acc.tipo || ACCOUNT_TYPES[0];
+      elEditNaturaleza.value = acc.naturaleza || ACCOUNT_NATURES[0];
+      elEditPermiteMov.checked = acc.permite_movimientos !== false;
+      elEditExplicacion.value = acc.explicacion || "";
+      elEditKeyword.value = "";
+      elEditError.textContent = "";
+      elEditForceAccounting.checked = false;
+
+      editingHasEntries = await accountHasEntries({
+        accountId: acc.id,
+        codigo: acc.codigo,
+        workspace
+      });
+
+      elEditNotice.classList.toggle("hidden", !editingHasEntries);
+      elEditForceWrap.classList.toggle("hidden", !editingHasEntries);
+      elEditTipo.disabled = editingHasEntries;
+      elEditNaturaleza.disabled = editingHasEntries;
+
+      elEditForm.classList.remove("hidden");
+      elEditKeyword.focus();
+      return;
+    }
+
+    const btn = e.target.closest("button[data-toggle-id]");
+    if (!btn) return;
+    const id = btn.getAttribute("data-toggle-id");
+    const nextActive = btn.getAttribute("data-next-active") === "true";
+    btn.disabled = true;
+    elError.textContent = "";
+
+    try {
+      await setAccountActive(id, nextActive);
+      await refresh();
+      if (typeof onAccountsChanged === "function") onAccountsChanged();
+    } catch (err) {
+      if (isStillMounted()) {
+        elError.textContent = err && err.message ? err.message : "No se pudo actualizar el estado de la cuenta.";
+      }
+    } finally {
+      if (btn.isConnected) btn.disabled = false;
+    }
+  });
+
+  refresh();
+}
 r la cuenta.";
     } finally {
       if (elBtnSave) elBtnSave.disabled = false;
