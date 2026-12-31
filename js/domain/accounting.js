@@ -155,24 +155,57 @@ export async function reverseJournalEntry(entryId, motivo = "Reverso contable") 
 
 export function calculateTrialBalance(accounts = [], entries = []) {
   const map = new Map();
+  const byCode = new Map();
+
+  const inferNaturaleza = (tipo = "", codigo = "") => {
+    const t = String(tipo).toUpperCase();
+    if (t === "PASIVO" || t === "PATRIMONIO" || t === "INGRESO") return "ACREEDORA";
+    if (t === "ACTIVO" || t === "GASTO" || t === "COSTO") return "DEUDORA";
+    return String(codigo).startsWith("1") || String(codigo).startsWith("5")
+      ? "DEUDORA"
+      : "ACREEDORA";
+  };
 
   for (const acc of accounts) {
-    map.set(acc.id, {
+    const row = {
       account_id: acc.id,
       codigo: acc.codigo,
       nombre: acc.nombre,
-      tipo: acc.tipo,
-      naturaleza: acc.naturaleza,
+      tipo: acc.tipo || "",
+      naturaleza: acc.naturaleza || inferNaturaleza(acc.tipo, acc.codigo),
       debe_cents: 0,
       haber_cents: 0,
       saldo_cents: 0
-    });
+    };
+    map.set(acc.id, row);
+    if (acc.codigo) byCode.set(String(acc.codigo), row);
   }
 
   for (const entry of entries) {
     for (const line of entry.lines || []) {
-      const row = map.get(line.account_id);
-      if (!row) continue;
+      let row = map.get(line.account_id);
+
+      if (!row && line.codigo) {
+        row = byCode.get(String(line.codigo));
+      }
+
+      if (!row) {
+        const key = line.account_id || line.codigo || `${entry.id}_${Math.random()}`;
+        const codigo = line.codigo || "SIN-COD";
+        row = {
+          account_id: key,
+          codigo,
+          nombre: line.nombre || codigo,
+          tipo: "",
+          naturaleza: inferNaturaleza("", codigo),
+          debe_cents: 0,
+          haber_cents: 0,
+          saldo_cents: 0
+        };
+        map.set(key, row);
+        if (line.codigo) byCode.set(String(line.codigo), row);
+      }
+
       row.debe_cents += line.debe_cents || 0;
       row.haber_cents += line.haber_cents || 0;
     }
