@@ -19,3 +19,4 @@ Aplicación web progresiva de contabilidad en partida doble diseñada para gesti
 
 
 web (https://cor3-lab.github.io/accounting-project/)
+v6 estado: Funcional 
