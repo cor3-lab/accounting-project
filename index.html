@@ -10,11 +10,9 @@
     <link rel="stylesheet" href="./css/styles.css" />
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">Cargando aplicación...</div>
 
     <script type="module">
-      import { initApp } from "./js/ui/app.js";
-
       const root = document.getElementById("app");
 
       function renderFatalError(err) {
@@ -22,7 +20,11 @@
         root.innerHTML = "";
         const box = document.createElement("div");
         box.style.padding = "1rem";
-        box.style.color = "#b91c1c";
+        box.style.margin = "1rem";
+        box.style.borderRadius = "8px";
+        box.style.background = "#1f2937";
+        box.style.color = "#fecaca";
+        box.style.border = "1px solid #ef4444";
 
         const title = document.createElement("strong");
         title.textContent = "Error al iniciar la aplicación: ";
@@ -34,14 +36,25 @@
         root.appendChild(box);
       }
 
-      if (typeof initApp === "function") {
-        initApp(root).catch((err) => {
+      window.addEventListener("error", (event) => {
+        if (event.error) renderFatalError(event.error);
+      });
+
+      window.addEventListener("unhandledrejection", (event) => {
+        renderFatalError(event.reason || new Error("Promesa rechazada sin manejar"));
+      });
+
+      import("./js/ui/app.js")
+        .then(({ initApp }) => {
+          if (typeof initApp !== "function") {
+            throw new Error("initApp no está exportada en ./js/ui/app.js");
+          }
+          return initApp(root);
+        })
+        .catch((err) => {
           console.error(err);
           renderFatalError(err);
         });
-      } else {
-        renderFatalError(new Error("initApp no está exportada en ./js/ui/app.js"));
-      }
 
       if ("serviceWorker" in navigator) {
         let refreshing = false;
