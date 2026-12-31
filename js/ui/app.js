@@ -21,6 +21,8 @@ const DEFAULT_ACTIVATIONS = {
 const WORKSPACE_OPTIONS = ["personal", "negocio"];
 
 let onlineSyncTimer = null;
+let visibilitySyncTimer = null;
+let isSyncing = false;
 let activeView = "entry";
 let activeWorkspace = "personal";
 let appRoot = null;
@@ -124,6 +126,9 @@ export async function runSync({
   currentView = activeView,
   renderJournal = () => renderActiveView("journal")
 } = {}) {
+  if (isSyncing) return null;
+  isSyncing = true;
+
   const btn = document.querySelector("#btnSyncNow");
   const statusEl = document.querySelector("#syncStatus");
 
@@ -152,8 +157,56 @@ export async function runSync({
     }
     return null;
   } finally {
+    isSyncing = false;
     if (btn) btn.disabled = false;
   }
+}
+
+function bindUpdateBanner(root) {
+  if (window.__pwaUpdateBound) return;
+  window.__pwaUpdateBound = true;
+
+  window.addEventListener("pwa:update-available", (event) => {
+    if (root.querySelector("#pwaUpdateBanner")) return;
+
+    const waitingWorker = event.detail?.worker || event.detail?.reg?.waiting;
+    const banner = document.createElement("div");
+    banner.id = "pwaUpdateBanner";
+    banner.className = "update-banner";
+    banner.innerHTML = `
+      <span>Hay una nueva versión disponible.</span>
+      <button type="button" id="btnApplyUpdate">Actualizar ahora</button>
+    `;
+
+    root.prepend(banner);
+
+    banner.querySelector("#btnApplyUpdate")?.addEventListener("click", () => {
+      if (waitingWorker) {
+        waitingWorker.postMessage({ type: "SKIP_WAITING" });
+      } else {
+        window.location.reload();
+      }
+    });
+  });
+}
+
+function bindVisibilitySync({ getActiveView, renderJournal, target = "drive" }) {
+  if (window.__syncVisibilityBound) return;
+  window.__syncVisibilityBound = true;
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" || !navigator.onLine || isSyncing) {
+      return;
+    }
+    clearTimeout(visibilitySyncTimer);
+    visibilitySyncTimer = setTimeout(() => {
+      runSync({
+        target,
+        currentView: getActiveView(),
+        renderJournal
+      });
+    }, 600);
+  });
 }
 
 export function bindSyncListeners({
@@ -178,6 +231,8 @@ export function bindSyncListeners({
       }, 800);
     });
   }
+
+  bindVisibilitySync({ getActiveView, renderJournal, target });
 }
 
 export async function initApp(root) {
@@ -221,6 +276,7 @@ export async function initApp(root) {
     </main>
   `;
 
+  bindUpdateBanner(root);
   await bootstrapWorkspaceCatalog(activeWorkspace);
 
   root.querySelectorAll("[data-view]").forEach((btn) => {
