@@ -254,46 +254,7 @@ export function sortAndFilterAccounts(accounts = [], { query = "", onlyActive = 
     })
     .sort((a, b) => a.codigo.localeCompare(b.codigo, undefined, { numeric: true }));
 }
-kbox-inline">
-            <input type="checkbox" id="accPermiteMov" checked />
-            Permite movimientos directos
-          </label>
-        </div>
-        <label>
-          Explicación / criterio de uso
-          <textarea id="accExplicacion" rows="2" placeholder="Cuándo usar esta cuenta y qué ejemplos incluye..." required></textarea>
-        </label>
-        <div id="accFormError" class="error-text" role="alert"></div>
-        <div class="actions">
-          <button type="submit" id="btnSaveAccount">Guardar cuenta</button>
-          <button type="button" id="btnCancelAccount">Cancelar</button>
-        </div>
-      </form>
-
-      <form id="editAccountForm" class="card hidden" novalidate>
-        <h3>Editar cuenta en ${safeWorkspace}</h3>
-        <p id="editEntriesNotice" class="muted hidden">
-          Esta cuenta ya tiene asientos registrados: tipo y naturaleza quedan protegidos por defecto.
-        </p>
-        <div class="grid-2">
-          <label>
-            Código
-            <input type="text" id="editCodigo" required />
-          </label>
-          <label>
-            Nombre
-            <input type="text" id="editNombre" required />
-          </label>
-          <label>
-            Tipo
-            <select id="editTipo">
-              ${ACCOUNT_TYPES.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join("")}
-            </select>
-          </label>
-          <label>
-            Naturaleza
-            <select id="editNaturaleza">
-              ${ACCOUNT_NATURES.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("")}
+peHtml(n)}</option>`).join("")}
             </select>
           </label>
           <label class="checkbox-inline">
