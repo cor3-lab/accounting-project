@@ -321,7 +321,9 @@ export function renderChartView({
             </td>
             <td>
               <span class="type-nature-cell">
-                ${escapeHtml(acc.tipo)} · ${escapeHtml(acc.naturaleza)}
+                <span class="acc-type">${escapeHtml(acc.tipo)}</span>
+                <span class="acc-sep" aria-hidden="true">·</span>
+                <span class="acc-nature">${escapeHtml(acc.naturaleza)}</span>
               </span>
             </td>
             <td>
