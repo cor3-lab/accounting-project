@@ -6,8 +6,20 @@ import { getByIndex, openLedgerDB, putRecord } from "../db/indexeddb.js";
 
 const CODE_REGEX = /^\d+(\.\d+)*$/;
 
-async function deleteRecordByKey(storeName, key) {
-  const db = await openLedgerDB();
+const DEFAULT_DEPS = {
+  getByIndex,
+  putRecord,
+  openLedgerDB,
+  getDeviceId,
+  workspaces: WORKSPACES
+};
+
+function resolveDeps(deps = {}) {
+  return { ...DEFAULT_DEPS, ...deps };
+}
+
+async function deleteRecordByKey(storeName, key, openDbFn = openLedgerDB) {
+  const db = await openDbFn();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(storeName, "readwrite");
     tx.objectStore(storeName).delete(key);
@@ -48,7 +60,7 @@ export function suggestChildCode(parentAccount, existingAccounts = []) {
   return `${prefix}${String(next).padStart(padWidth, "0")}`;
 }
 
-export function validateAccountInput(input, existingAccounts = []) {
+export function validateAccountInput(input, existingAccounts = [], workspaces = WORKSPACES) {
   const errors = [];
   const workspace = String(input.workspace || "").toLowerCase();
   const codigo = String(input.codigo || "").trim();
@@ -57,7 +69,7 @@ export function validateAccountInput(input, existingAccounts = []) {
   const naturaleza = String(input.naturaleza || "").toUpperCase();
   const explicacion = String(input.explicacion || "").trim();
 
-  if (!WORKSPACES.includes(workspace)) {
+  if (!workspaces.includes(workspace)) {
     errors.push("Espacio inválido (usa 'personal' o 'negocio').");
   }
   if (!CODE_REGEX.test(codigo)) {
@@ -89,9 +101,10 @@ export function validateAccountInput(input, existingAccounts = []) {
   return { valid: errors.length === 0, errors };
 }
 
-export async function accountHasEntries({ accountId, codigo, workspace }) {
+export async function accountHasEntries({ accountId, codigo, workspace }, deps = DEFAULT_DEPS) {
+  const { getByIndex: getByIndexFn } = resolveDeps(deps);
   if (!workspace) return false;
-  const entries = await getByIndex("entries", "workspace", workspace);
+  const entries = await getByIndexFn("entries", "workspace", workspace);
   const targetCode = codigo ? String(codigo).trim() : "";
 
   return entries.some((entry) =>
@@ -103,10 +116,17 @@ export async function accountHasEntries({ accountId, codigo, workspace }) {
   );
 }
 
-export async function createAccount(input) {
+export async function createAccount(input, deps = DEFAULT_DEPS) {
+  const {
+    getByIndex: getByIndexFn,
+    putRecord: putRecordFn,
+    getDeviceId: getDeviceIdFn,
+    workspaces
+  } = resolveDeps(deps);
+
   const workspace = String(input.workspace || "").toLowerCase();
-  const existing = await getByIndex("accounts", "workspace", workspace);
-  const validation = validateAccountInput(input, existing);
+  const existing = await getByIndexFn("accounts", "workspace", workspace);
+  const validation = validateAccountInput(input, existing, workspaces);
 
   if (!validation.valid) {
     const error = new Error(validation.errors.join(" "));
@@ -128,16 +148,30 @@ export async function createAccount(input) {
     explicacion: String(input.explicacion).trim(),
     activa: input.activa !== false,
     updated_at: nowIso,
-    device_id: getDeviceId(),
+    device_id: getDeviceIdFn(),
     sync_status: "pending"
   };
 
-  return putRecord("accounts", record);
+  return putRecordFn("accounts", record);
 }
 
-export async function updateAccount(accountId, patch = {}, { allowAccountingChange = false } = {}) {
+export async function updateAccount(
+  accountId,
+  patch = {},
+  { allowAccountingChange = false } = {},
+  deps = DEFAULT_DEPS
+) {
+  const {
+    getByIndex: getByIndexFn,
+    putRecord: putRecordFn,
+    openLedgerDB: openLedgerDbFn,
+    deleteRecordByKey: deleteRecordByKeyFn,
+    getDeviceId: getDeviceIdFn,
+    workspaces
+  } = resolveDeps(deps);
+
   const allByWorkspace = await Promise.all(
-    WORKSPACES.map((ws) => getByIndex("accounts", "workspace", ws))
+    workspaces.map((ws) => getByIndexFn("accounts", "workspace", ws))
   );
   const allAccounts = allByWorkspace.flat();
   const current = allAccounts.find((acc) => acc.id === accountId);
@@ -166,7 +200,8 @@ export async function updateAccount(accountId, patch = {}, { allowAccountingChan
       naturaleza: nextNaturaleza,
       explicacion: nextExplicacion
     },
-    wsAccounts
+    wsAccounts,
+    workspaces
   );
 
   if (!validation.valid) {
@@ -175,11 +210,14 @@ export async function updateAccount(accountId, patch = {}, { allowAccountingChan
     throw error;
   }
 
-  const hasEntries = await accountHasEntries({
-    accountId: current.id,
-    codigo: current.codigo,
-    workspace
-  });
+  const hasEntries = await accountHasEntries(
+    {
+      accountId: current.id,
+      codigo: current.codigo,
+      workspace
+    },
+    { getByIndex: getByIndexFn }
+  );
 
   const changedCodigo = nextCodigo !== current.codigo;
   const changedTipo = nextTipo !== current.tipo;
@@ -209,21 +247,32 @@ export async function updateAccount(accountId, patch = {}, { allowAccountingChan
     permite_movimientos: nextPermiteMov,
     explicacion: nextExplicacion,
     updated_at: nowIso,
-    device_id: getDeviceId(),
+    device_id: getDeviceIdFn(),
     sync_status: "pending"
   };
 
-  await putRecord("accounts", updated);
+  await putRecordFn("accounts", updated);
   if (nextId !== current.id) {
-    await deleteRecordByKey("accounts", current.id).catch(() => null);
+    if (typeof deleteRecordByKeyFn === "function") {
+      await deleteRecordByKeyFn("accounts", current.id).catch(() => null);
+    } else {
+      await deleteRecordByKey("accounts", current.id, openLedgerDbFn).catch(() => null);
+    }
   }
 
   return updated;
 }
 
-export async function setAccountActive(accountId, activa) {
+export async function setAccountActive(accountId, activa, deps = DEFAULT_DEPS) {
+  const {
+    getByIndex: getByIndexFn,
+    putRecord: putRecordFn,
+    getDeviceId: getDeviceIdFn,
+    workspaces
+  } = resolveDeps(deps);
+
   const allByWorkspace = await Promise.all(
-    WORKSPACES.map((ws) => getByIndex("accounts", "workspace", ws))
+    workspaces.map((ws) => getByIndexFn("accounts", "workspace", ws))
   );
   const current = allByWorkspace.flat().find((acc) => acc.id === accountId);
   if (!current) throw new Error("Cuenta no encontrada.");
@@ -232,11 +281,11 @@ export async function setAccountActive(accountId, activa) {
     ...current,
     activa: Boolean(activa),
     updated_at: new Date().toISOString(),
-    device_id: getDeviceId(),
+    device_id: getDeviceIdFn(),
     sync_status: "pending"
   };
 
-  return putRecord("accounts", updated);
+  return putRecordFn("accounts", updated);
 }
 
 export function sortAndFilterAccounts(accounts = [], { query = "", onlyActive = false } = {}) {
