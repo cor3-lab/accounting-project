@@ -1,5 +1,5 @@
 // js/ui/chartView.js
-// Vista del Plan de Cuentas: búsqueda, explicación, alta, edición protegida y activar/desactivar
+// Vista del Plan de Cuentas: búsqueda, explicación, alta, edición protegida, activar/desactivar y notas
 
 import { ACCOUNT_NATURES, ACCOUNT_TYPES } from "../config.js";
 import { getByIndex } from "../db/indexeddb.js";
@@ -13,6 +13,7 @@ import {
   updateAccount
 } from "../domain/accounts.js";
 import { getCatalogForWorkspace } from "../domain/universalChart.js";
+import { openNotesDrawer } from "./notesHost.js";
 
 // Hash SHA-256 en minúsculas de la palabra clave de edición
 const EDIT_KEYWORD_SHA256 = "1382c53cfd1cda9156322469ece2f03dbfc0beab85893fc35ae9b359f98b3844";
@@ -53,7 +54,20 @@ function escapeHtml(value) {
     .replace(/"/g, "&quot;");
 }
 
-export function renderChartView({ container, workspace, onAccountsChanged }) {
+function getCurrentPeriod(period) {
+  if (period) return period;
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+}
+
+export function renderChartView({
+  container,
+  workspace,
+  onAccountsChanged,
+  period,
+  role = "ADMINISTRADOR",
+  periodClosed = false
+}) {
   let accounts = [];
   let query = "";
   let onlyActive = false;
@@ -62,6 +76,7 @@ export function renderChartView({ container, workspace, onAccountsChanged }) {
   let editingHasEntries = false;
 
   const safeWorkspace = escapeHtml(workspace);
+  const currentPeriod = getCurrentPeriod(period);
 
   container.innerHTML = `
     <section class="chart-view">
@@ -278,6 +293,14 @@ export function renderChartView({ container, workspace, onAccountsChanged }) {
             <button type="button" data-toggle-id="${escapeHtml(acc.id)}" data-next-active="${acc.activa === false}">
               ${acc.activa === false ? "Activar" : "Desactivar"}
             </button>
+            <button
+              type="button"
+              data-note-type="CUENTA_CONTABLE"
+              data-note-id="${escapeHtml(acc.id)}"
+              data-note-label="${escapeHtml(`${acc.codigo || ""} · ${acc.nombre || ""}`)}"
+            >
+              Notas
+            </button>
           </td>
         </tr>
       `
@@ -463,6 +486,26 @@ export function renderChartView({ container, workspace, onAccountsChanged }) {
   });
 
   elRows.addEventListener("click", async (e) => {
+    const noteBtn = e.target.closest("button[data-note-type]");
+    if (noteBtn) {
+      openNotesDrawer({
+        container,
+        workspace,
+        periodo: currentPeriod,
+        entityRef: {
+          entidad_tipo: noteBtn.dataset.noteType,
+          entidad_id: noteBtn.dataset.noteId,
+          label: noteBtn.dataset.noteLabel || noteBtn.dataset.noteId
+        },
+        role,
+        periodClosed,
+        onSaved: () => {
+          if (typeof onAccountsChanged === "function") onAccountsChanged();
+        }
+      });
+      return;
+    }
+
     const editBtn = e.target.closest("button[data-edit-id]");
     if (editBtn) {
       const id = editBtn.getAttribute("data-edit-id");
