@@ -13,6 +13,7 @@ import {
   updateAccount
 } from "../domain/accounts.js";
 import { getCatalogForWorkspace } from "../domain/universalChart.js";
+import { openActionMenu } from "./actionMenu.js";
 import { openNotesDrawer } from "./notesHost.js";
 
 // Hash SHA-256 en minúsculas de la palabra clave de edición
@@ -258,6 +259,35 @@ export function renderChartView({
     elEditError.textContent = "";
   }
 
+  async function openEditAccountForm(acc) {
+    if (!acc) return;
+    elForm.classList.add("hidden");
+    editingAccountId = acc.id;
+    elEditCodigo.value = acc.codigo || "";
+    elEditNombre.value = acc.nombre || "";
+    elEditTipo.value = acc.tipo || ACCOUNT_TYPES[0];
+    elEditNaturaleza.value = acc.naturaleza || ACCOUNT_NATURES[0];
+    elEditPermiteMov.checked = acc.permite_movimientos !== false;
+    elEditExplicacion.value = acc.explicacion || "";
+    elEditKeyword.value = "";
+    elEditError.textContent = "";
+    elEditForceAccounting.checked = false;
+
+    editingHasEntries = await accountHasEntries({
+      accountId: acc.id,
+      codigo: acc.codigo,
+      workspace
+    });
+
+    elEditNotice.classList.toggle("hidden", !editingHasEntries);
+    elEditForceWrap.classList.toggle("hidden", !editingHasEntries);
+    elEditTipo.disabled = editingHasEntries;
+    elEditNaturaleza.disabled = editingHasEntries;
+
+    elEditForm.classList.remove("hidden");
+    elEditKeyword.focus();
+  }
+
   function fillParentSelect() {
     const sorted = sortAndFilterAccounts(accounts);
     elParent.innerHTML =
@@ -289,18 +319,14 @@ export function renderChartView({
           <td>${acc.activa === false ? "Inactiva" : "Activa"}</td>
           <td>${escapeHtml(acc.sync_status || "pending")}</td>
           <td>
-            <button type="button" data-edit-id="${escapeHtml(acc.id)}">Editar</button>
-            <button type="button" data-toggle-id="${escapeHtml(acc.id)}" data-next-active="${acc.activa === false}">
-              ${acc.activa === false ? "Activar" : "Desactivar"}
-            </button>
             <button
               type="button"
-              data-note-type="CUENTA_CONTABLE"
-              data-note-id="${escapeHtml(acc.id)}"
-              data-note-label="${escapeHtml(`${acc.codigo || ""} · ${acc.nombre || ""}`)}"
-            >
-              Notas
-            </button>
+              class="btn-kebab"
+              aria-haspopup="menu"
+              aria-expanded="false"
+              aria-label="Acciones de cuenta"
+              data-menu-account-id="${escapeHtml(acc.id)}"
+            >⋮</button>
           </td>
         </tr>
       `
@@ -485,79 +511,73 @@ export function renderChartView({
     }
   });
 
-  elRows.addEventListener("click", async (e) => {
-    const noteBtn = e.target.closest("button[data-note-type]");
-    if (noteBtn) {
-      openNotesDrawer({
-        container,
-        workspace,
-        periodo: currentPeriod,
-        entityRef: {
-          entidad_tipo: noteBtn.dataset.noteType,
-          entidad_id: noteBtn.dataset.noteId,
-          label: noteBtn.dataset.noteLabel || noteBtn.dataset.noteId
-        },
-        role,
-        periodClosed,
-        onSaved: () => {
-          if (typeof onAccountsChanged === "function") onAccountsChanged();
+  elRows.addEventListener("click", (e) => {
+    const menuBtn = e.target.closest("button[data-menu-account-id]");
+    if (!menuBtn) return;
+
+    const id = menuBtn.getAttribute("data-menu-account-id");
+    const acc = accounts.find((a) => a.id === id);
+    if (!acc) return;
+
+    const isInactive = acc.activa === false;
+
+    openActionMenu({
+      trigger: menuBtn,
+      items: [
+        { action: "edit", label: "Editar" },
+        { action: "notes", label: "Notas" },
+        { divider: true },
+        {
+          action: "toggle",
+          label: isInactive ? "Activar" : "Desactivar",
+          danger: !isInactive
         }
-      });
-      return;
-    }
+      ],
+      onSelect: async (action) => {
+        if (action === "edit") {
+          await openEditAccountForm(acc);
+          return;
+        }
 
-    const editBtn = e.target.closest("button[data-edit-id]");
-    if (editBtn) {
-      const id = editBtn.getAttribute("data-edit-id");
-      const acc = accounts.find((a) => a.id === id);
-      if (!acc) return;
+        if (action === "notes") {
+          openNotesDrawer({
+            container,
+            workspace,
+            periodo: currentPeriod,
+            entityRef: {
+              entidad_tipo: "CUENTA_CONTABLE",
+              entidad_id: acc.id,
+              label: `${acc.codigo || ""} · ${acc.nombre || ""}`
+            },
+            role,
+            periodClosed,
+            onSaved: () => {
+              if (typeof onAccountsChanged === "function") onAccountsChanged();
+            }
+          });
+          return;
+        }
 
-      elForm.classList.add("hidden");
-      editingAccountId = acc.id;
-      elEditCodigo.value = acc.codigo || "";
-      elEditNombre.value = acc.nombre || "";
-      elEditTipo.value = acc.tipo || ACCOUNT_TYPES[0];
-      elEditNaturaleza.value = acc.naturaleza || ACCOUNT_NATURES[0];
-      elEditPermiteMov.checked = acc.permite_movimientos !== false;
-      elEditExplicacion.value = acc.explicacion || "";
-      elEditKeyword.value = "";
-      elEditError.textContent = "";
-      elEditForceAccounting.checked = false;
-
-      editingHasEntries = await accountHasEntries({
-        accountId: acc.id,
-        codigo: acc.codigo,
-        workspace
-      });
-
-      elEditNotice.classList.toggle("hidden", !editingHasEntries);
-      elEditForceWrap.classList.toggle("hidden", !editingHasEntries);
-      elEditTipo.disabled = editingHasEntries;
-      elEditNaturaleza.disabled = editingHasEntries;
-
-      elEditForm.classList.remove("hidden");
-      elEditKeyword.focus();
-      return;
-    }
-
-    const btn = e.target.closest("button[data-toggle-id]");
-    if (!btn) return;
-    const id = btn.getAttribute("data-toggle-id");
-    const nextActive = btn.getAttribute("data-next-active") === "true";
-    btn.disabled = true;
-    elError.textContent = "";
-
-    try {
-      await setAccountActive(id, nextActive);
-      await refresh();
-      if (typeof onAccountsChanged === "function") onAccountsChanged();
-    } catch (err) {
-      if (isStillMounted()) {
-        elError.textContent = err && err.message ? err.message : "No se pudo actualizar el estado de la cuenta.";
+        if (action === "toggle") {
+          menuBtn.disabled = true;
+          elError.textContent = "";
+          try {
+            await setAccountActive(acc.id, isInactive);
+            await refresh();
+            if (typeof onAccountsChanged === "function") onAccountsChanged();
+          } catch (err) {
+            if (isStillMounted()) {
+              elError.textContent =
+                err && err.message
+                  ? err.message
+                  : "No se pudo actualizar el estado de la cuenta.";
+            }
+          } finally {
+            if (menuBtn.isConnected) menuBtn.disabled = false;
+          }
+        }
       }
-    } finally {
-      if (btn.isConnected) btn.disabled = false;
-    }
+    });
   });
 
   refresh();
