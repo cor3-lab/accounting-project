@@ -296,22 +296,26 @@ export async function initApp(root) {
 
   root.innerHTML = `
     <header class="topbar">
-      <div class="topbar-brand">
-        <strong>Proyecto de Contabilidad</strong>
-        <span id="syncStatus" class="sync-status">Listo (offline-first)</span>
+      <div class="topbar-brand-col">
+        <div class="topbar-brand">
+          <strong>Proyecto de Contabilidad</strong>
+          <span id="syncStatus" class="sync-status">Listo (offline-first)</span>
+        </div>
+        <div class="topbar-profile">
+          <label class="sr-only" for="workspaceSelect">Perfil</label>
+          <select id="workspaceSelect">
+            ${wsOptions
+              .map(
+                (ws) =>
+                  `<option value="${escapeHtml(ws)}" ${ws === activeWorkspace ? "selected" : ""}>${escapeHtml(ws)}</option>`
+              )
+              .join("")}
+          </select>
+        </div>
       </div>
-      <div class="topbar-actions">
-        <label class="sr-only" for="workspaceSelect">Perfil</label>
-        <select id="workspaceSelect">
-          ${wsOptions
-            .map(
-              (ws) =>
-                `<option value="${escapeHtml(ws)}" ${ws === activeWorkspace ? "selected" : ""}>${escapeHtml(ws)}</option>`
-            )
-            .join("")}
-        </select>
-        <span class="badge">Pendientes: <strong id="pendingCount" data-pending="0">0</strong></span>
+      <div class="topbar-sync-col">
         <button id="btnSyncNow" type="button">Sincronizar</button>
+        <span class="badge">Pendientes: <strong id="pendingCount" data-pending="0">0</strong></span>
       </div>
     </header>
     <nav class="tabs" role="tablist" aria-label="Secciones de contabilidad">
