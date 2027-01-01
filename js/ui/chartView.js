@@ -585,4 +585,17 @@ export function renderChartView({
             if (isStillMounted()) {
               elError.textContent =
                 err && err.message
-                  ? err.m
+                  ? err.m                err && err.message
+                  ? err.message
+                  : "No se pudo actualizar el estado de la cuenta.";
+            }
+          } finally {
+            if (menuBtn.isConnected) menuBtn.disabled = false;
+          }
+        }
+      }
+    });
+  });
+
+  refresh();
+}
