@@ -1,17 +1,17 @@
-# 2. Reglas contables, catálogo y edición protegida
+# 2. Reglas contables, catálogo y notas (Para contadores y auditores)
 
-Este documento explica las reglas que protege automáticamente el sistema para que tu contabilidad sea confiable y auditable.
+Esta sección detalla los controles contables, de integridad de datos, auditoría interna y revelación en estados financieros que la aplicación aplica automáticamente.
 
-## Principios del motor contable
+## Principios del motor contable (`accounting.js`)
 
-* **Partida doble estricta:** todo asiento debe cumplir **Debe = Haber** y tener un total mayor que cero antes de guardarse.
-* **Precisión monetaria en centavos:** los montos se calculan internamente como números enteros (centavos) para evitar errores de redondeo con decimales.
-* **Auditoría sin borrado destructivo:** las equivocaciones no se borran; se corrigen creando un **reverso** (`reversal_of` / `reversed_by`), dejando intacto el historial original.
-* **Catálogo universal y activaciones por perfil:** cada perfil activa únicamente las cuentas que necesita y conserva la versión del catálogo con la que se registró cada línea histórica.
+* **Partida doble estricta:** todo asiento debe cumplir **Debe = Haber** con total mayor a cero antes de persistir en IndexedDB.
+* **Precisión monetaria en centavos:** los cálculos internos se realizan con números enteros (centavos) para eliminar errores de redondeo de punto flotante.
+* **Auditoría sin borrado destructivo:** los asientos no se eliminan físicamente; se corrigen mediante **reversos** (`reversal_of` / `reversed_by`), preservando la pista de auditoría completa. Los reportes de balance excluyen los asientos reversados según corresponda.
+* **Aislamiento por `workspace` y catálogo versionado:** cada perfil opera sobre su propio espacio contable y conserva el vínculo con la versión del catálogo universal usada al momento de registrar cada línea.
 
-## Cuentas base de referencia
+## Cuentas base y naturaleza normal
 
-| Tipo | Naturaleza normal | Ejemplos y códigos de referencia |
+| Tipo | Naturaleza normal | Ejemplos de referencia |
 | :--- | :--- | :--- |
 | **ACTIVO** | `DEUDORA` | Caja (`1.1.01`), Bancos (`1.1.02`), Cuentas por cobrar (`1.1.03`), Inventario / Mercancías (`1.2.01`) |
 | **PASIVO** | `ACREEDORA` | Cuentas por pagar (`2.1.01`), Impuestos por pagar (`2.1.02`) |
@@ -19,29 +19,40 @@ Este documento explica las reglas que protege automáticamente el sistema para q
 | **INGRESO** | `ACREEDORA` | Ingresos por ventas / servicios (`4.1.01`) |
 | **GASTO** | `DEUDORA` | Costo de ventas (`5.1.01`), Gastos operativos / servicios (`5.2.01`), Transporte y movilidad (`5.2.02`) |
 
-> Al crear una cuenta nueva, el formulario sugiere automáticamente la naturaleza contable según el tipo (`DEUDORA` para `ACTIVO` y `GASTO`; `ACREEDORA` para `PASIVO`, `PATRIMONIO` e `INGRESO`).
-
-## Reglas para crear cuentas nuevas
-
-* **Formato del código:** numérico separado por puntos (ej. `1.1.05`). No se permiten códigos duplicados dentro del mismo perfil.
-* **Nombre obligatorio:** mínimo 2 caracteres.
-* **Explicación obligatoria:** al menos 5 caracteres explicando el criterio de uso de la cuenta.
-* **Desactivar en lugar de borrar:** si una cuenta ya tiene movimientos o no la vas a usar temporalmente, usa **Desactivar**.
+* Al crear una cuenta nueva, el sistema sugiere automáticamente la naturaleza (`DEUDORA` para `ACTIVO` y `GASTO`; `ACREEDORA` para `PASIVO`, `PATRIMONIO` e `INGRESO`).
+* Validaciones obligatorias: código numérico separado por puntos (ej. `1.1.05`) sin duplicados en el perfil, nombre de al menos 2 caracteres y explicación de criterio de uso de al menos 5 caracteres.
 
 ## Edición protegida del Plan de Cuentas
 
-Para evitar cambios accidentales en el Plan de Cuentas, el botón **Editar** de cada fila abre un formulario protegido:
+Para prevenir alteraciones accidentales en la estructura contable, el botón **Editar** exige autorización por palabra clave:
 
-* **Palabra clave de autorización:** para guardar cualquier modificación debes ingresar la palabra clave correcta.
-  * Palabra clave actual para modificación del plan de cuentas: `computare`
-  * La app **no guarda la palabra clave en texto plano** dentro de la lógica de validación: calcula su hash **SHA-256** en el navegador con `crypto.subtle` y lo compara contra la constante `EDIT_KEYWORD_SHA256` en `js/ui/chartView.js`.
-  * *Nota de seguridad:* en una PWA que funciona en el navegador del cliente, el hash SHA-256 actúa como un filtro contra ediciones accidentales, no como una contraseña bancaria. No reutilices claves personales importantes aquí.
+* **Palabra clave actual:** `computare`
+* **Verificación:** la app no almacena la clave en texto plano en la lógica; calcula su hash **SHA-256** en el navegador con `crypto.subtle` y lo compara contra `EDIT_KEYWORD_SHA256` en `js/ui/chartView.js`. *(Nota: en una PWA del lado del cliente actúa como barrera contra ediciones accidentales, no como autenticación bancaria).*
 * **Si la cuenta NO tiene asientos registrados:**
-  * Puedes editar código, nombre, tipo, naturaleza, si permite movimientos directos y la explicación.
-  * Si cambias el `codigo`, el sistema actualiza el identificador en IndexedDB (`${workspace}_${codigo}`) y elimina la clave anterior para no dejar registros duplicados huérfanos.
+  * Permite editar `codigo`, `nombre`, `tipo`, `naturaleza`, `permite_movimientos` y `explicacion`.
+  * Si cambia el `codigo`, migra el identificador en IndexedDB (`${workspace}_${codigo}`) y elimina la clave anterior para evitar duplicados huérfanos.
 * **Si la cuenta YA tiene asientos registrados:**
-  * El formulario muestra un aviso de protección.
-  * **No permite cambiar el `codigo`** para no romper el vínculo histórico con los asientos ya guardados.
-  * **Bloquea `tipo` y `naturaleza` por defecto.** Solo pueden desbloquearse marcando explícitamente la casilla **Forzar reclasificación contable**.
-  * Sí puedes editar el nombre, la explicación y si permite movimientos directos (siempre con la palabra clave).
-* **Sincronización:** toda cuenta creada, editada o activada/desactivada queda marcada con `sync_status: "pending"` para que sea incluida en el próximo respaldo.
+  * Muestra un aviso de protección.
+  * **Bloquea estrictamente el cambio de `codigo`** para no romper la integridad referencial con los asientos históricos.
+  * **Bloquea `tipo` y `naturaleza` por defecto.** Solo se habilitan marcando explícitamente la casilla **Forzar reclasificación contable** (`allowAccountingChange: true`).
+  * Permite editar `nombre`, `explicacion` y `permite_movimientos` con la palabra clave válida.
+
+## Módulo de Notas Contables (`notes.js`)
+
+El panel lateral de notas (`notesDrawer.js` / `notesHost.js`) se integra con cuentas y asientos para separar claramente el trabajo de control interno de las revelaciones formales en estados financieros mediante dos alcances (`NOTE_SCOPES`):
+
+### A. Auditoría Interna (`AUDITORIA_INTERNA`)
+* **Severidades (`AUDIT_SEVERITIES`):** `BAJO`, `MEDIO`, `ALTO`, `CRITICO`.
+* **Flujo de estados permitido (`AUDIT_TRANSITIONS`):**
+  * `ABIERTA` → `EN_DESCARGO`, `PENDIENTE_AJUSTE`, `ARCHIVADA`
+  * `EN_DESCARGO` → `PENDIENTE_AJUSTE`, `VALIDADA`, `ABIERTA`
+  * `PENDIENTE_AJUSTE` → `VALIDADA`, `EN_DESCARGO`
+  * `VALIDADA` → `CERRADA`, `PENDIENTE_AJUSTE`
+  * `CERRADA` → `ARCHIVADA`
+  * `ARCHIVADA` → *(estado final)*
+* **Regla de bloqueo de cierre (`canClosePeriod`):** un periodo **no puede cerrarse** si existen notas de `AUDITORIA_INTERNA` con severidad `ALTO` o `CRITICO` en estado `ABIERTA` o `PENDIENTE_AJUSTE`.
+
+### B. Revelación en Estados Financieros (`REVELACION_EEFF`)
+* **Numeración correlativa automática (`assignCorrelativeNoteNumbers`):** toma únicamente las notas de tipo `REVELACION_EEFF` con estado `APROBADA_CIERRE` y les asigna un número correlativo (`numero_nota_eeff`: 1, 2, 3...) ordenado según la posición en que aparecen sus cuentas/entidades vinculadas en el reporte.
+* **Arrastre entre periodos (`rollForwardPeriodNotes`):** al preparar un nuevo periodo, permite clonar las notas de revelación junto con sus vínculos (`note_links`) asociados.
+* **Trazabilidad:** las notas, sus enlaces y su historial (`note_history`) se sincronizan con `sync_status: "pending"` igual que el resto de los registros contables.
