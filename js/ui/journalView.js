@@ -5,6 +5,7 @@ import { NOTE_SCOPES } from "../config.js";
 import { getByIndex } from "../db/indexeddb.js";
 import { calculateTrialBalance, formatCents, reverseJournalEntry } from "../domain/accounting.js";
 import { assignCorrelativeNoteNumbers } from "../domain/notes.js";
+import { openActionMenu } from "./actionMenu.js";
 import { openNotesDrawer } from "./notesHost.js";
 
 function escapeHtml(value) {
@@ -142,18 +143,20 @@ export function renderJournalView({
     elTbRows.innerHTML = withMovements
       .map((r) => {
         const noteNums = noteLookup.get(String(r.codigo)) || [];
+        const entityId = r.account_id || r.codigo;
+        const label = `${r.codigo} · ${r.nombre}`;
         const noteCell = noteNums.length
           ? noteNums
               .map(
                 (num) =>
                   `<button type="button" class="link-note" data-note-type="CUENTA_CONTABLE" data-note-id="${escapeHtml(
-                    r.account_id || r.codigo
-                  )}" data-note-label="${escapeHtml(`${r.codigo} · ${r.nombre}`)}">Nota ${num}</button>`
+                    entityId
+                  )}" data-note-label="${escapeHtml(label)}">Nota ${num}</button>`
               )
               .join(", ")
           : `<button type="button" class="link-note muted" data-note-type="CUENTA_CONTABLE" data-note-id="${escapeHtml(
-              r.account_id || r.codigo
-            )}" data-note-label="${escapeHtml(`${r.codigo} · ${r.nombre}`)}">+ Nota</button>`;
+              entityId
+            )}" data-note-label="${escapeHtml(label)}">+ Nota</button>`;
 
         return `
           <tr>
@@ -217,8 +220,6 @@ export function renderJournalView({
           ? `<span class="badge muted">Reverso</span>`
           : `<span class="badge ok">Vigente</span>`;
 
-        const canReverse = !entry.reversed_by && !entry.reversal_of;
-
         return `
           <article class="entry-card ${entry.reversed_by ? "is-reversed" : ""}">
             <div class="entry-card-head">
@@ -231,17 +232,12 @@ export function renderJournalView({
                 <span class="muted">${escapeHtml(entry.sync_status || "pending")}</span>
                 <button
                   type="button"
-                  data-note-type="ASIENTO"
-                  data-note-id="${escapeHtml(entry.id)}"
-                  data-note-label="${escapeHtml(`${entry.fecha || ""} · ${entry.descripcion || entry.id}`)}"
-                >
-                  Notas
-                </button>
-                ${
-                  canReverse
-                    ? `<button type="button" class="btn-reverse" data-entry-id="${escapeHtml(entry.id)}">Reversar</button>`
-                    : ""
-                }
+                  class="btn-kebab"
+                  aria-haspopup="menu"
+                  aria-expanded="false"
+                  aria-label="Acciones del asiento"
+                  data-menu-entry-id="${escapeHtml(entry.id)}"
+                >⋮</button>
               </div>
             </div>
             <table class="compact">
@@ -278,18 +274,12 @@ export function renderJournalView({
     renderJournal();
   }
 
-  function handleNoteButtonClick(e) {
-    const btn = e.target.closest("button[data-note-type]");
-    if (!btn) return;
+  function openNotesForEntity(entityRef) {
     openNotesDrawer({
       container,
       workspace,
       periodo: getPeriodFromEntries(entries, period),
-      entityRef: {
-        entidad_tipo: btn.dataset.noteType,
-        entidad_id: btn.dataset.noteId,
-        label: btn.dataset.noteLabel || btn.dataset.noteId
-      },
+      entityRef,
       role,
       periodClosed,
       onSaved: async () => {
@@ -297,6 +287,7 @@ export function renderJournalView({
         notes = notesBundle.notes;
         noteLinks = notesBundle.noteLinks;
         renderTrialBalance();
+        renderJournal();
         if (typeof onDataChanged === "function") onDataChanged();
       }
     });
@@ -307,24 +298,58 @@ export function renderJournalView({
     renderJournal();
   });
 
-  elTbRows.addEventListener("click", handleNoteButtonClick);
-
-  elJournalList.addEventListener("click", async (e) => {
-    if (e.target.closest("button[data-note-type]")) {
-      handleNoteButtonClick(e);
-      return;
-    }
-
-    const btn = e.target.closest("button.btn-reverse");
+  elTbRows.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-note-type]");
     if (!btn) return;
-    const entryId = btn.getAttribute("data-entry-id");
-    try {
-      await reverseJournalEntry(entryId, "Corrección manual");
-      await refresh();
-      if (typeof onDataChanged === "function") onDataChanged();
-    } catch (err) {
-      alert(err.message || "No se pudo reversar el asiento.");
+    openNotesForEntity({
+      entidad_tipo: btn.dataset.noteType,
+      entidad_id: btn.dataset.noteId,
+      label: btn.dataset.noteLabel || btn.dataset.noteId
+    });
+  });
+
+  elJournalList.addEventListener("click", (e) => {
+    const menuBtn = e.target.closest("button[data-menu-entry-id]");
+    if (!menuBtn) return;
+
+    const entryId = menuBtn.getAttribute("data-menu-entry-id");
+    const entry = entries.find((item) => item.id === entryId);
+    if (!entry) return;
+
+    const canReverse = !entry.reversed_by && !entry.reversal_of;
+    const items = [{ action: "notes", label: "Notas" }];
+    if (canReverse) {
+      items.push({ divider: true });
+      items.push({ action: "reverse", label: "Reversar", danger: true });
     }
+
+    openActionMenu({
+      trigger: menuBtn,
+      items,
+      onSelect: async (action) => {
+        if (action === "notes") {
+          openNotesForEntity({
+            entidad_tipo: "ASIENTO",
+            entidad_id: entry.id,
+            label: `${entry.fecha || ""} · ${entry.descripcion || entry.id}`
+          });
+          return;
+        }
+
+        if (action === "reverse") {
+          menuBtn.disabled = true;
+          try {
+            await reverseJournalEntry(entry.id, "Corrección manual");
+            await refresh();
+            if (typeof onDataChanged === "function") onDataChanged();
+          } catch (err) {
+            alert(err.message || "No se pudo reversar el asiento.");
+          } finally {
+            if (menuBtn.isConnected) menuBtn.disabled = false;
+          }
+        }
+      }
+    });
   });
 
   refresh();
