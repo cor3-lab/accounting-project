@@ -7,7 +7,9 @@ import {
   getDeviceId,
 } from "../config.js";
 
-const AUDIT_TRANSITIONS = Object.freeze({
+export { NOTE_SCOPES };
+
+export const AUDIT_TRANSITIONS = Object.freeze({
   ABIERTA: ["EN_DESCARGO", "PENDIENTE_AJUSTE", "ARCHIVADA"],
   EN_DESCARGO: ["PENDIENTE_AJUSTE", "VALIDADA", "ABIERTA"],
   PENDIENTE_AJUSTE: ["VALIDADA", "EN_DESCARGO"],
@@ -29,7 +31,7 @@ export function canTransitionAuditStatus(current, next) {
   return (AUDIT_TRANSITIONS[current] || []).includes(next);
 }
 
-export function validateNoteInput(input) {
+export function validateNoteInput(input = {}) {
   const errors = [];
   if (!input.workspace) errors.push("Falta workspace.");
   if (!input.periodo_contable) errors.push("Falta periodo_contable (ej. 2026-12).");
@@ -71,12 +73,16 @@ async function appendHistory({
   return entry;
 }
 
-export async function createNote(input, { links = [], usuarioId = "usuario" } = {}) {
+export async function createNote(
+  input,
+  { links = [], usuarioId = "usuario", initialStatus = null } = {}
+) {
   const errors = validateNoteInput(input);
   if (errors.length) throw new Error(errors.join(" "));
 
   const now = new Date().toISOString();
   const isAudit = input.alcance === NOTE_SCOPES.INTERNAL_AUDIT;
+  const defaultStatus = isAudit ? "ABIERTA" : "BORRADOR";
   const note = {
     id: makeId("nota"),
     empresa_id: input.empresa_id || input.workspace,
@@ -98,7 +104,7 @@ export async function createNote(input, { links = [], usuarioId = "usuario" } = 
     responsable_id: isAudit ? input.responsable_id : null,
     fecha_limite: isAudit ? input.fecha_limite : null,
     asiento_ajuste_id: input.asiento_ajuste_id || null,
-    estado: isAudit ? "ABIERTA" : "BORRADOR",
+    estado: initialStatus || input.estado_inicial || defaultStatus,
     creado_por: usuarioId,
     aprobado_por: null,
     creado_en: now,
@@ -145,11 +151,11 @@ export async function updateNote(
   const current = await getRecord("accounting_notes", noteId);
   if (!current) throw new Error("Nota no encontrada.");
 
-  // Prohibir borrado físico; forzar ARCHIVADA si intentan eliminar
   if (patch._delete === true) {
     return archiveNote(noteId, {
       usuarioId,
       comentario: "Archivada (borrado físico prohibido).",
+      periodClosed,
     });
   }
 
@@ -165,19 +171,30 @@ export async function updateNote(
     }
   }
 
+  const {
+    id: _ignoredId,
+    alcance: _ignoredScope,
+    creado_por: _ignoredCreator,
+    creado_en: _ignoredCreatedAt,
+    comentario_historial: _comment,
+    ...safePatch
+  } = patch || {};
+
   const snapshot = { ...current };
   const now = new Date().toISOString();
   const updated = {
     ...current,
-    ...patch,
+    ...safePatch,
     id: current.id,
     alcance: current.alcance,
+    creado_por: current.creado_por,
+    creado_en: current.creado_en,
     actualizado_en: now,
     updated_at: now,
     device_id: getDeviceId(),
     sync_status: "pending",
     aprobado_por:
-      patch.estado === "APROBADA_CIERRE" ? usuarioId : current.aprobado_por,
+      safePatch.estado === "APROBADA_CIERRE" ? usuarioId : current.aprobado_por,
   };
 
   await putRecord("accounting_notes", updated);
@@ -185,7 +202,7 @@ export async function updateNote(
     noteId: current.id,
     usuarioId,
     accion:
-      patch.estado && patch.estado !== current.estado
+      safePatch.estado && safePatch.estado !== current.estado
         ? "CAMBIO_ESTADO"
         : "EDICION_TEXTO",
     comentario: patch.comentario_historial || "Actualización de nota",
@@ -197,12 +214,12 @@ export async function updateNote(
 
 export async function archiveNote(
   noteId,
-  { usuarioId = "usuario", comentario = "Archivada" } = {}
+  { usuarioId = "usuario", comentario = "Archivada", periodClosed = false } = {}
 ) {
   return updateNote(
     noteId,
     { estado: "ARCHIVADA", comentario_historial: comentario },
-    { usuarioId }
+    { usuarioId, periodClosed }
   );
 }
 
@@ -259,12 +276,11 @@ export async function rollForwardPeriodNotes({
       {
         ...src,
         periodo_contable: toPeriod,
-        estado: "BORRADOR_PERIODO",
         tabla_desglose_json: src.tabla_desglose_json
           ? { ...src.tabla_desglose_json, pendiente_actualizar: true }
           : null,
       },
-      { links, usuarioId }
+      { links, usuarioId, initialStatus: "BORRADOR_PERIODO" }
     );
     cloned.push(note);
   }
@@ -273,27 +289,34 @@ export async function rollForwardPeriodNotes({
 
 export function assignCorrelativeNoteNumbers(
   notes = [],
-  links = [],
-  orderedEntityIds = []
+  linksOrOrderedIds = [],
+  orderedEntityIds = null
 ) {
+  const hasExplicitLinksParam = Array.isArray(orderedEntityIds);
+  const links = hasExplicitLinksParam ? linksOrOrderedIds : [];
+  const orderedIds = hasExplicitLinksParam
+    ? orderedEntityIds
+    : linksOrOrderedIds;
+
   const orderMap = new Map(
-    orderedEntityIds.map((id, idx) => [String(id), idx])
+    (orderedIds || []).map((id, idx) => [String(id), idx])
   );
   const linksByNote = new Map();
-  for (const l of links) {
+
+  for (const l of links || []) {
     const arr = linksByNote.get(l.nota_id) || [];
     arr.push(l);
     linksByNote.set(l.nota_id, arr);
   }
 
-  const approved = notes
+  const approved = (notes || [])
     .filter(
       (n) =>
         n.alcance === NOTE_SCOPES.FINANCIAL_DISCLOSURE &&
         n.estado === "APROBADA_CIERRE"
     )
     .map((note) => {
-      const noteLinks = linksByNote.get(note.id) || [];
+      const noteLinks = linksByNote.get(note.id) || note.links || [];
       const minRank = noteLinks.reduce((min, l) => {
         const rank = orderMap.get(String(l.entidad_id));
         return rank !== undefined && rank < min ? rank : min;
