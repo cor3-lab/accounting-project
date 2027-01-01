@@ -306,34 +306,47 @@ export function renderChartView({
     }
 
     elRows.innerHTML = filtered
-      .map(
-        (acc) => `
-        <tr class="${acc.activa === false ? "is-inactive" : ""}">
-          <td><code>${escapeHtml(acc.codigo)}</code></td>
-          <td>
-            <strong>${escapeHtml(acc.nombre)}</strong>
-            ${acc.explicacion ? `<div class="muted account-explanation">${escapeHtml(acc.explicacion)}</div>` : ""}
-          </td>
-          <td>
-            <span class="type-nature-cell">
-              ${escapeHtml(acc.tipo)} · ${escapeHtml(acc.naturaleza)}
-            </span>
-          </td>
-          <td>${acc.activa === false ? "Inactiva" : "Activa"}</td>
-          <td>${escapeHtml(acc.sync_status || "pending")}</td>
-          <td>
-            <button
-              type="button"
-              class="btn-kebab"
-              aria-haspopup="menu"
-              aria-expanded="false"
-              aria-label="Acciones de cuenta"
-              data-menu-account-id="${escapeHtml(acc.id)}"
-            >⋮</button>
-          </td>
-        </tr>
-      `
-      )
+      .map((acc) => {
+        const isInactive = acc.activa === false;
+        const syncStatus = acc.sync_status || "pending";
+        const syncBadgeClass =
+          syncStatus === "synced" ? "ok" : syncStatus === "error" ? "err" : "warn";
+
+        return `
+          <tr class="${isInactive ? "is-inactive" : ""}">
+            <td><code>${escapeHtml(acc.codigo)}</code></td>
+            <td>
+              <strong>${escapeHtml(acc.nombre)}</strong>
+              ${acc.explicacion ? `<div class="muted account-explanation">${escapeHtml(acc.explicacion)}</div>` : ""}
+            </td>
+            <td>
+              <span class="type-nature-cell">
+                ${escapeHtml(acc.tipo)} · ${escapeHtml(acc.naturaleza)}
+              </span>
+            </td>
+            <td>
+              <span class="badge ${isInactive ? "err" : "ok"}">
+                ${isInactive ? "Inactiva" : "Activa"}
+              </span>
+            </td>
+            <td>
+              <span class="badge ${syncBadgeClass}">
+                ${escapeHtml(syncStatus)}
+              </span>
+            </td>
+            <td>
+              <button
+                type="button"
+                class="btn-kebab"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                aria-label="Acciones de cuenta"
+                data-menu-account-id="${escapeHtml(acc.id)}"
+              >⋮</button>
+            </td>
+          </tr>
+        `;
+      })
       .join("");
   }
 
@@ -567,21 +580,4 @@ export function renderChartView({
           try {
             await setAccountActive(acc.id, isInactive);
             await refresh();
-            if (typeof onAccountsChanged === "function") onAccountsChanged();
-          } catch (err) {
-            if (isStillMounted()) {
-              elError.textContent =
-                err && err.message
-                  ? err.message
-                  : "No se pudo actualizar el estado de la cuenta.";
-            }
-          } finally {
-            if (menuBtn.isConnected) menuBtn.disabled = false;
-          }
-        }
-      }
-    });
-  });
-
-  refresh();
-}
+            if
