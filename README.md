@@ -1,9 +1,9 @@
 # Proyecto de Contabilidad (Offline-First PWA)
 
-Aplicación web progresiva (PWA) de contabilidad en partida doble diseñada para gestionar múltiples perfiles (**Personal**, **Negocio** y perfiles adicionales) sin depender de conexión a internet[span_6](start_span)[span_6](end_span). Todos los datos se guardan localmente en tu dispositivo usando **IndexedDB**, con un catálogo universal versionado, trazabilidad auditable, notas contables y respaldo diferido[span_7](start_span)[span_7](end_span)[span_8](start_span)[span_8](end_span).
+Aplicación web progresiva (PWA) de contabilidad en partida doble diseñada para gestionar múltiples perfiles (**Personal**, **Negocio** y perfiles adicionales) sin depender de conexión a internet. Todos los datos se guardan localmente en tu dispositivo usando **IndexedDB**, con un catálogo universal versionado, trazabilidad auditable, notas contables y respaldo diferido.
 
 * **Aplicación publicada:** https://cor3-lab.github.io/accounting-project/
-* **Estado actual:** Funcional — Incluye Plan de Cuentas con edición protegida (SHA-256), Módulo de Notas Contables (Auditoría Interna y Revelación EEFF), menú de acciones (`⋮`) en tablas y pruebas automatizadas en CI[span_9](start_span)[span_9](end_span)[span_10](start_span)[span_10](end_span)[span_11](start_span)[span_11](end_span).
+* **Estado actual:** Funcional — Incluye Plan de Cuentas con edición protegida (SHA-256), Módulo de Notas Contables (Auditoría Interna y Revelación EEFF), menú de acciones (`⋮`) en tablas y pruebas automatizadas en CI.
 
 ## Para quién es este manual
 
