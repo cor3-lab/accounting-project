@@ -39,6 +39,27 @@ export function openLedgerDB() {
         aStore.createIndex("workspace", "workspace", { unique: false });
         aStore.createIndex("codigo", "codigo", { unique: false });
       }
+
+      if (!db.objectStoreNames.contains("accounting_notes")) {
+        const notesStore = db.createObjectStore("accounting_notes", { keyPath: "id" });
+        notesStore.createIndex("workspace", "workspace", { unique: false });
+        notesStore.createIndex("periodo_contable", "periodo_contable", { unique: false });
+        notesStore.createIndex("alcance", "alcance", { unique: false });
+        notesStore.createIndex("estado", "estado", { unique: false });
+        notesStore.createIndex("sync_status", "sync_status", { unique: false });
+      }
+
+      if (!db.objectStoreNames.contains("note_links")) {
+        const linksStore = db.createObjectStore("note_links", { keyPath: "id" });
+        linksStore.createIndex("nota_id", "nota_id", { unique: false });
+        linksStore.createIndex("entidad", ["entidad_tipo", "entidad_id"], { unique: false });
+      }
+
+      if (!db.objectStoreNames.contains("note_history")) {
+        const historyStore = db.createObjectStore("note_history", { keyPath: "id" });
+        historyStore.createIndex("nota_id", "nota_id", { unique: false });
+        historyStore.createIndex("fecha_evento", "fecha_evento", { unique: false });
+      }
     };
 
     req.onsuccess = () => resolve(req.result);
