@@ -23,6 +23,9 @@ export function createMemoryDb(initial = {}) {
       getStore(storeName).set(record.id, structuredClone(record));
       return record;
     },
+    async deleteRecord(storeName, key) {
+      getStore(storeName).delete(key);
+    },
     async getByIndex(storeName, indexName, value) {
       const rows = [...getStore(storeName).values()];
       return rows
