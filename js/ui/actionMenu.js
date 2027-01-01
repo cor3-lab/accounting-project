@@ -14,32 +14,41 @@ function ensureActionMenuStyles() {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 32px;
-      height: 32px;
+      width: 34px;
+      height: 34px;
+      margin-left: auto;
       padding: 0;
-      border-radius: 8px;
-      border: 1px solid rgba(148, 163, 184, 0.25);
-      background: rgba(30, 41, 59, 0.65);
+      border-radius: 9px;
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      background: rgba(30, 41, 59, 0.55);
       color: #e2e8f0;
-      font-size: 1.05rem;
+      font-size: 1.1rem;
       line-height: 1;
       cursor: pointer;
-      transition: background 140ms ease, border-color 140ms ease;
+      transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
     }
     .btn-kebab:hover,
     .btn-kebab[aria-expanded="true"] {
-      background: rgba(51, 65, 85, 0.95);
-      border-color: rgba(148, 163, 184, 0.5);
+      background: rgba(51, 65, 85, 0.9);
+      border-color: rgba(148, 163, 184, 0.48);
+    }
+    .btn-kebab:focus-visible {
+      outline: 2px solid rgba(125, 211, 252, 0.75);
+      outline-offset: 2px;
+    }
+    .btn-kebab:active {
+      transform: scale(0.96);
     }
     .row-action-menu {
       position: fixed;
       z-index: 1100;
-      min-width: 172px;
+      min-width: 178px;
       padding: 6px;
-      border-radius: 10px;
-      background: #0f172a;
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.97);
+      backdrop-filter: blur(8px);
       border: 1px solid rgba(148, 163, 184, 0.22);
-      box-shadow: 0 12px 28px rgba(2, 6, 23, 0.55);
+      box-shadow: 0 14px 32px rgba(2, 6, 23, 0.6);
       display: flex;
       flex-direction: column;
       gap: 2px;
@@ -49,9 +58,9 @@ function ensureActionMenuStyles() {
       align-items: center;
       justify-content: space-between;
       width: 100%;
-      padding: 8px 10px;
+      padding: 8px 11px;
       border: 0;
-      border-radius: 7px;
+      border-radius: 8px;
       background: transparent;
       color: #e2e8f0;
       font-size: 0.875rem;
@@ -59,14 +68,17 @@ function ensureActionMenuStyles() {
       cursor: pointer;
       transition: background 120ms ease;
     }
-    .row-action-item:hover {
+    .row-action-item:hover,
+    .row-action-item:focus-visible {
       background: rgba(148, 163, 184, 0.14);
+      outline: none;
     }
     .row-action-item.is-danger {
       color: #fca5a5;
     }
-    .row-action-item.is-danger:hover {
-      background: rgba(239, 68, 68, 0.14);
+    .row-action-item.is-danger:hover,
+    .row-action-item.is-danger:focus-visible {
+      background: rgba(239, 68, 68, 0.15);
     }
     .row-action-divider {
       height: 1px;
@@ -130,7 +142,7 @@ export function openActionMenu({ trigger, items = [], onSelect }) {
 
   const rect = trigger.getBoundingClientRect();
   const menuRect = menu.getBoundingClientRect();
-  const margin = 8;
+  const margin = 10;
 
   let left = rect.right - menuRect.width;
   if (left < margin) left = margin;
