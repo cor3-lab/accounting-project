@@ -580,4 +580,9 @@ export function renderChartView({
           try {
             await setAccountActive(acc.id, isInactive);
             await refresh();
-            if
+            if (typeof onAccountsChanged === "function") onAccountsChanged();
+          } catch (err) {
+            if (isStillMounted()) {
+              elError.textContent =
+                err && err.message
+                  ? err.m
