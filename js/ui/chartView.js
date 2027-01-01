@@ -196,9 +196,7 @@ export function renderChartView({
             <tr>
               <th>Código</th>
               <th>Cuenta</th>
-              <th>Tipo</th>
-              <th>Naturaleza</th>
-              <th>Explicación</th>
+              <th>Tipo / Naturaleza</th>
               <th>Estado</th>
               <th>Sync</th>
               <th>Acción</th>
@@ -303,7 +301,7 @@ export function renderChartView({
   function renderRows() {
     const filtered = sortAndFilterAccounts(accounts, { query, onlyActive });
     if (!filtered.length) {
-      elRows.innerHTML = `<tr><td colspan="8">No hay cuentas que coincidan con el filtro.</td></tr>`;
+      elRows.innerHTML = `<tr><td colspan="6">No hay cuentas que coincidan con el filtro.</td></tr>`;
       return;
     }
 
@@ -312,10 +310,15 @@ export function renderChartView({
         (acc) => `
         <tr class="${acc.activa === false ? "is-inactive" : ""}">
           <td><code>${escapeHtml(acc.codigo)}</code></td>
-          <td><strong>${escapeHtml(acc.nombre)}</strong></td>
-          <td>${escapeHtml(acc.tipo)}</td>
-          <td>${escapeHtml(acc.naturaleza)}</td>
-          <td>${escapeHtml(acc.explicacion || "")}</td>
+          <td>
+            <strong>${escapeHtml(acc.nombre)}</strong>
+            ${acc.explicacion ? `<div class="muted account-explanation">${escapeHtml(acc.explicacion)}</div>` : ""}
+          </td>
+          <td>
+            <span class="type-nature-cell">
+              ${escapeHtml(acc.tipo)} · ${escapeHtml(acc.naturaleza)}
+            </span>
+          </td>
           <td>${acc.activa === false ? "Inactiva" : "Activa"}</td>
           <td>${escapeHtml(acc.sync_status || "pending")}</td>
           <td>
@@ -373,7 +376,7 @@ export function renderChartView({
       renderRows();
     } catch (err) {
       if (token !== renderToken || !isStillMounted()) return;
-      elRows.innerHTML = `<tr><td colspan="8" class="error-text">${escapeHtml(
+      elRows.innerHTML = `<tr><td colspan="6" class="error-text">${escapeHtml(
         err && err.message ? err.message : "No se pudieron cargar las cuentas."
       )}</td></tr>`;
     }
