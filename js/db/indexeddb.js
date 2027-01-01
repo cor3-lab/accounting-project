@@ -1,22 +1,39 @@
 // js/db/indexeddb.js
 import { DB_NAME, DB_VERSION } from "../config.js";
 
+function ensureIndex(store, indexName, keyPath, options = { unique: false }) {
+  if (!store.indexNames.contains(indexName)) {
+    store.createIndex(indexName, keyPath, options);
+  }
+}
+
 export function openLedgerDB() {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
+
+    req.onblocked = () => {
+      reject(new Error("La base de datos está bloqueada por otra pestaña abierta."));
+    };
 
     req.onupgradeneeded = () => {
       const db = req.result;
 
       if (!db.objectStoreNames.contains("accounts")) {
         const accStore = db.createObjectStore("accounts", { keyPath: "id" });
-        accStore.createIndex("workspace", "workspace", { unique: false });
+        ensureIndex(accStore, "workspace", "workspace");
+      } else {
+        const accStore = req.transaction.objectStore("accounts");
+        ensureIndex(accStore, "workspace", "workspace");
       }
 
       if (!db.objectStoreNames.contains("entries")) {
         const entryStore = db.createObjectStore("entries", { keyPath: "id" });
-        entryStore.createIndex("workspace", "workspace", { unique: false });
-        entryStore.createIndex("sync_status", "sync_status", { unique: false });
+        ensureIndex(entryStore, "workspace", "workspace");
+        ensureIndex(entryStore, "sync_status", "sync_status");
+      } else {
+        const entryStore = req.transaction.objectStore("entries");
+        ensureIndex(entryStore, "workspace", "workspace");
+        ensureIndex(entryStore, "sync_status", "sync_status");
       }
 
       if (!db.objectStoreNames.contains("meta")) {
@@ -25,40 +42,68 @@ export function openLedgerDB() {
 
       if (!db.objectStoreNames.contains("universal_accounts")) {
         const uStore = db.createObjectStore("universal_accounts", { keyPath: "codigo" });
-        uStore.createIndex("tipo", "tipo", { unique: false });
+        ensureIndex(uStore, "tipo", "tipo");
+      } else {
+        const uStore = req.transaction.objectStore("universal_accounts");
+        ensureIndex(uStore, "tipo", "tipo");
       }
 
       if (!db.objectStoreNames.contains("account_versions")) {
         const vStore = db.createObjectStore("account_versions", { keyPath: "id" });
-        vStore.createIndex("codigo", "codigo", { unique: false });
-        vStore.createIndex("version", "version", { unique: false });
+        ensureIndex(vStore, "codigo", "codigo");
+        ensureIndex(vStore, "version", "version");
+      } else {
+        const vStore = req.transaction.objectStore("account_versions");
+        ensureIndex(vStore, "codigo", "codigo");
+        ensureIndex(vStore, "version", "version");
       }
 
       if (!db.objectStoreNames.contains("account_activations")) {
         const aStore = db.createObjectStore("account_activations", { keyPath: "id" });
-        aStore.createIndex("workspace", "workspace", { unique: false });
-        aStore.createIndex("codigo", "codigo", { unique: false });
+        ensureIndex(aStore, "workspace", "workspace");
+        ensureIndex(aStore, "codigo", "codigo");
+      } else {
+        const aStore = req.transaction.objectStore("account_activations");
+        ensureIndex(aStore, "workspace", "workspace");
+        ensureIndex(aStore, "codigo", "codigo");
       }
 
       if (!db.objectStoreNames.contains("accounting_notes")) {
         const notesStore = db.createObjectStore("accounting_notes", { keyPath: "id" });
-        notesStore.createIndex("workspace", "workspace", { unique: false });
-        notesStore.createIndex("periodo_contable", "periodo_contable", { unique: false });
-        notesStore.createIndex("alcance", "alcance", { unique: false });
-        notesStore.createIndex("estado", "estado", { unique: false });
-        notesStore.createIndex("sync_status", "sync_status", { unique: false });
+        ensureIndex(notesStore, "workspace", "workspace");
+        ensureIndex(notesStore, "periodo_contable", "periodo_contable");
+        ensureIndex(notesStore, "alcance", "alcance");
+        ensureIndex(notesStore, "estado", "estado");
+        ensureIndex(notesStore, "severidad_auditoria", "severidad_auditoria");
+        ensureIndex(notesStore, "sync_status", "sync_status");
+      } else {
+        const notesStore = req.transaction.objectStore("accounting_notes");
+        ensureIndex(notesStore, "workspace", "workspace");
+        ensureIndex(notesStore, "periodo_contable", "periodo_contable");
+        ensureIndex(notesStore, "alcance", "alcance");
+        ensureIndex(notesStore, "estado", "estado");
+        ensureIndex(notesStore, "severidad_auditoria", "severidad_auditoria");
+        ensureIndex(notesStore, "sync_status", "sync_status");
       }
 
       if (!db.objectStoreNames.contains("note_links")) {
         const linksStore = db.createObjectStore("note_links", { keyPath: "id" });
-        linksStore.createIndex("nota_id", "nota_id", { unique: false });
-        linksStore.createIndex("entidad", ["entidad_tipo", "entidad_id"], { unique: false });
+        ensureIndex(linksStore, "nota_id", "nota_id");
+        ensureIndex(linksStore, "entidad", ["entidad_tipo", "entidad_id"]);
+      } else {
+        const linksStore = req.transaction.objectStore("note_links");
+        ensureIndex(linksStore, "nota_id", "nota_id");
+        ensureIndex(linksStore, "entidad", ["entidad_tipo", "entidad_id"]);
       }
 
       if (!db.objectStoreNames.contains("note_history")) {
         const historyStore = db.createObjectStore("note_history", { keyPath: "id" });
-        historyStore.createIndex("nota_id", "nota_id", { unique: false });
-        historyStore.createIndex("fecha_evento", "fecha_evento", { unique: false });
+        ensureIndex(historyStore, "nota_id", "nota_id");
+        ensureIndex(historyStore, "fecha_evento", "fecha_evento");
+      } else {
+        const historyStore = req.transaction.objectStore("note_history");
+        ensureIndex(historyStore, "nota_id", "nota_id");
+        ensureIndex(historyStore, "fecha_evento", "fecha_evento");
       }
     };
 
@@ -74,6 +119,18 @@ export async function putRecord(storeName, record) {
     tx.objectStore(storeName).put(record);
     tx.oncomplete = () => resolve(record);
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error("Transacción abortada en putRecord."));
+  });
+}
+
+export async function deleteRecord(storeName, key) {
+  const db = await openLedgerDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, "readwrite");
+    tx.objectStore(storeName).delete(key);
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error("Transacción abortada en deleteRecord."));
   });
 }
 
