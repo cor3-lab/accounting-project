@@ -367,3 +367,17 @@ tbody tr:hover {
 .is-reversed {
   opacity: 0.55;
 }
+
+/* Celdas compactas para Plan de cuentas en móvil */
+.type-nature-cell {
+  display: inline-block;
+  font-size: 0.85em;
+  line-height: 1.25;
+  white-space: normal;
+}
+
+.account-explanation {
+  margin-top: 0.2rem;
+  font-size: 0.82rem;
+  line-height: 1.3;
+}
