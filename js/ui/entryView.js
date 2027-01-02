@@ -11,7 +11,7 @@ export function renderEntryView({ container, workspace, onEntrySaved }) {
     <section class="entry-view">
       <header class="entry-header">
         <div>
-          <h2>Nuevo asiento (${workspace})</h2>
+          <h2>Nuevo Asiento (${workspace})</h2>
           <p class="muted">Solo muestra cuentas activadas para este perfil. Se guarda sin conexión en IndexedDB.</p>
         </div>
       </header>
@@ -49,7 +49,7 @@ export function renderEntryView({ container, workspace, onEntrySaved }) {
         <div class="entry-footer">
           <div class="actions">
             <button type="button" id="btnAddLine">+ Línea</button>
-            <button type="submit" id="btnSaveEntry">Guardar asiento</button>
+            <button type="submit" id="btnSaveEntry">Guardar Asiento</button>
           </div>
           <div id="entryBalanceMsg" class="warn">Debe: 0,00 | Haber: 0,00</div>
         </div>
