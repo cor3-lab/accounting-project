@@ -163,9 +163,9 @@ export function renderJournalView({
             <td><code>${escapeHtml(r.codigo)}</code></td>
             <td>${escapeHtml(r.nombre)}</td>
             <td>${escapeHtml(r.tipo)}</td>
-            <td>${formatCents(r.debe_cents)}</td>
-            <td>${formatCents(r.haber_cents)}</td>
-            <td><strong>${formatCents(r.saldo_cents)}</strong></td>
+            <td class="num">${formatCents(r.debe_cents)}</td>
+            <td class="num">${formatCents(r.haber_cents)}</td>
+            <td class="num"><strong>${formatCents(r.saldo_cents)}</strong></td>
             <td>${noteCell}</td>
           </tr>
         `;
@@ -202,13 +202,23 @@ export function renderJournalView({
 
     elJournalList.innerHTML = sorted
       .map((entry) => {
-        const linesHtml = (entry.lines || [])
+        const lines = entry.lines || [];
+        const totalDebe = lines.reduce(
+          (acc, l) => acc + (Number.isInteger(l.debe_cents) ? l.debe_cents : 0),
+          0
+        );
+        const totalHaber = lines.reduce(
+          (acc, l) => acc + (Number.isInteger(l.haber_cents) ? l.haber_cents : 0),
+          0
+        );
+
+        const linesHtml = lines
           .map(
             (l) => `
             <tr>
               <td><code>${escapeHtml(l.codigo || "")}</code> ${escapeHtml(l.nombre || "")}</td>
-              <td>${l.debe_cents ? formatCents(l.debe_cents) : "—"}</td>
-              <td>${l.haber_cents ? formatCents(l.haber_cents) : "—"}</td>
+              <td class="num">${l.debe_cents ? formatCents(l.debe_cents) : "—"}</td>
+              <td class="num">${l.haber_cents ? formatCents(l.haber_cents) : "—"}</td>
             </tr>
           `
           )
@@ -240,9 +250,25 @@ export function renderJournalView({
                 >⋮</button>
               </div>
             </div>
-            <table class="compact">
-              <tbody>${linesHtml}</tbody>
-            </table>
+            <div class="table-wrap entry-lines-wrap">
+              <table class="compact entry-lines-table">
+                <thead>
+                  <tr>
+                    <th>Cuenta</th>
+                    <th class="num">Debe</th>
+                    <th class="num">Haber</th>
+                  </tr>
+                </thead>
+                <tbody>${linesHtml}</tbody>
+                <tfoot>
+                  <tr>
+                    <td><strong>Total Asiento</strong></td>
+                    <td class="num"><strong>${formatCents(totalDebe)}</strong></td>
+                    <td class="num"><strong>${formatCents(totalHaber)}</strong></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
           </article>
         `;
       })
