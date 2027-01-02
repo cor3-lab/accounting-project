@@ -27,6 +27,15 @@ const DEFAULT_ACTIVATIONS = {
 const WORKSPACE_OPTIONS = ["personal", "negocio"];
 const VALID_VIEWS = new Set(["entry", "journal", "chart", "universal"]);
 
+const SYNC_ICON_SVG = `
+  <svg class="sync-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M21 12a9 9 0 0 1-15.5 6.36L3 16"></path>
+    <path d="M3 12a9 9 0 0 1 15.5-6.36L21 8"></path>
+    <polyline points="3 21 3 16 8 16"></polyline>
+    <polyline points="21 3 21 8 16 8"></polyline>
+  </svg>
+`;
+
 let onlineSyncTimer = null;
 let visibilitySyncTimer = null;
 let isSyncing = false;
@@ -53,6 +62,14 @@ function setSyncStatusText(text) {
   if (!statusEl) return;
   const offlineSuffix = navigator.onLine ? "" : " · Sin conexión";
   statusEl.textContent = `${text}${offlineSuffix}`;
+}
+
+function setSyncButtonBusy(busy) {
+  const btn = document.querySelector("#btnSyncNow");
+  if (!btn) return;
+  btn.disabled = busy;
+  btn.classList.toggle("is-syncing", busy);
+  btn.setAttribute("aria-busy", String(busy));
 }
 
 export async function bootstrapWorkspaceCatalog(workspace) {
@@ -152,8 +169,7 @@ export async function runSync({
   if (isSyncing) return null;
   isSyncing = true;
 
-  const btn = document.querySelector("#btnSyncNow");
-  if (btn) btn.disabled = true;
+  setSyncButtonBusy(true);
   setSyncStatusText("Sincronizando...");
 
   try {
@@ -179,7 +195,7 @@ export async function runSync({
     return null;
   } finally {
     isSyncing = false;
-    if (btn) btn.disabled = false;
+    setSyncButtonBusy(false);
   }
 }
 
@@ -314,7 +330,10 @@ export async function initApp(root) {
         </div>
       </div>
       <div class="topbar-sync-col">
-        <button id="btnSyncNow" type="button">Sincronizar</button>
+        <button id="btnSyncNow" class="btn-sync" type="button">
+          ${SYNC_ICON_SVG}
+          <span>Sincronizar</span>
+        </button>
         <span class="badge">Pendientes: <strong id="pendingCount" data-pending="0">0</strong></span>
       </div>
     </header>
