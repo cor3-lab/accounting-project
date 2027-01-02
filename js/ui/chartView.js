@@ -83,17 +83,17 @@ export function renderChartView({
     <section class="chart-view">
       <header class="chart-header">
         <div>
-          <h2>Plan de cuentas (${safeWorkspace})</h2>
+          <h2>Plan de Cuentas (${safeWorkspace})</h2>
           <p class="muted">Consulta criterios contables o agrega nuevas cuentas sin duplicar códigos.</p>
         </div>
-        <button type="button" id="btnToggleNewAccount">+ Nueva cuenta</button>
+        <button type="button" id="btnToggleNewAccount">+ Nueva Cuenta</button>
       </header>
 
       <div class="chart-toolbar">
         <input type="search" id="chartSearch" placeholder="Buscar por código, nombre o explicación..." />
         <label>
           <input type="checkbox" id="chartOnlyActive" />
-          Solo activas
+          Solo Activas
         </label>
       </div>
 
