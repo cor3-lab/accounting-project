@@ -302,6 +302,36 @@ button.primary:hover:not(:disabled),
   color: #ecfdf5;
 }
 
+.btn-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  white-space: nowrap;
+}
+
+.btn-sync:disabled {
+  opacity: 0.85;
+}
+
+.sync-icon {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+
+.btn-sync.is-syncing .sync-icon {
+  animation: sync-spin 0.9s linear infinite;
+}
+
+@keyframes sync-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .btn-kebab {
   min-width: 2.15rem;
   min-height: 2.15rem;
