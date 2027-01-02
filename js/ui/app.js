@@ -161,7 +161,7 @@ export async function runSync({
     await refreshPendingBadge();
 
     if (res && res.skipped && res.reason === "nothing_pending") {
-      setSyncStatusText("Todo sincronizado");
+      setSyncStatusText("Todo Sincronizado");
     } else if (res) {
       const time = res.synced_at
         ? new Date(res.synced_at).toLocaleTimeString()
@@ -321,8 +321,8 @@ export async function initApp(root) {
     <nav class="tabs" role="tablist" aria-label="Secciones de contabilidad">
       <button type="button" role="tab" data-view="entry" aria-selected="true">Asiento</button>
       <button type="button" role="tab" data-view="journal" aria-selected="false">Diario</button>
-      <button type="button" role="tab" data-view="chart" aria-selected="false">Plan de cuentas</button>
-      <button type="button" role="tab" data-view="universal" aria-selected="false">Catálogo universal</button>
+      <button type="button" role="tab" data-view="chart" aria-selected="false">Plan de Cuentas</button>
+      <button type="button" role="tab" data-view="universal" aria-selected="false">Catálogo Universal</button>
     </nav>
     <main id="viewContainer" class="view-container">
       <p>Cargando vista...</p>
